@@ -22,8 +22,3 @@ export function configuredDatabaseFile(env: NodeJS.ProcessEnv, envFileText: stri
 export function databaseFiles(file: string): string[] {
   return [file, `${file}-wal`, `${file}-shm`];
 }
-
-// GT7 Tutor 1.x kept its data in PostgreSQL. Such an installation still has DATABASE_URL in .env.
-export function isPostgresUrl(url: string | undefined): boolean {
-  return url !== undefined && /^postgres(ql)?:\/\//.test(url);
-}

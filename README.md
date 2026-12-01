@@ -210,22 +210,6 @@ To move GT7 Tutor to another computer:
 
 Copy the full folder. A database without its raw captures cannot show the reviews.
 
-## Move the data of GT7 Tutor 1.x
-
-GT7 Tutor 1.x kept its data in PostgreSQL in Docker. GT7 Tutor 2 keeps it in `data/gt7-tutor.sqlite` and does not use Docker.
-When `.env` still has a PostgreSQL `DATABASE_URL`, `./start.sh` tells you to copy the data.
-Do these steps on the computer that has the data of version 1.x:
-
-1. Start Docker.
-2. Open a terminal in the GT7 Tutor folder and run `pnpm db:import-postgres`.
-   The command starts the PostgreSQL container and copies all tables into `data/gt7-tutor.sqlite`.
-   It does not change the PostgreSQL database. The raw captures in `data/raw/` stay where they are.
-3. Remove the line `DATABASE_URL` from `.env`.
-4. Run `./start.sh` and check your profiles and attempts.
-5. Run `docker compose down` to stop PostgreSQL. The Docker volume keeps the old data until you remove it.
-
-The command stops when `data/gt7-tutor.sqlite` already has profiles. Run `pnpm db:reset` first to import into an empty database.
-
 ## Common problems
 
 Each start writes a log file to `data/logs/`. The folder keeps the newest 10 logs.
@@ -237,7 +221,6 @@ Read the log before you attach it. It can contain addresses on your home network
 | `Install Node.js 26 or later` | Install Node.js from <https://nodejs.org/en/download>. Then run `./start.sh` again. |
 | `Port 3000 is in use` | Stop the other program that uses the port, or start with another port, for example `./start.sh --port 3002`. To change the port for every start, set `HTTP_PORT` in `.env`. |
 | `The database ... cannot be updated` in the log | A database from an old development version cannot be migrated. Run `./start.sh --reset`. The script asks you to type `yes`. This removes all GT7 Tutor data. For the demo, run `./start.sh --demo --reset`. The demo reset asks no question. |
-| `The data of the earlier version is still in PostgreSQL` | Copy the data (see [Move the data of GT7 Tutor 1.x](#move-the-data-of-gt7-tutor-1x)). |
 | `GT7 Tutor did not start` | Read the last lines of the log that the script shows. |
 | The phone cannot open the address | Check that the phone is on the same network as the computer, not on mobile data. Check the computer firewall. |
 | No sound on the phone | Tap **Use this device for voice** (in **Setup** → **Voice** or on the Drive screen). On an iPhone after a screen lock, reload the page first. Turn off silent mode. Keep the screen on. |
