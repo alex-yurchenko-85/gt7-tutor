@@ -19,7 +19,7 @@ export type RunningServer = { child: ChildProcess; output: () => string; exited:
 
 export function startBuiltServer(env: Record<string, string>, cwd: string): RunningServer {
   const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !['DATABASE_URL', 'HTTP_HOST', 'HTTP_PORT', 'DATA_DIR', 'TELEMETRY_SOURCE', 'DEV_REPLAY', 'CATALOGUE_DIR', 'CATALOGUE_TIMEOUT_MS', 'AUDIO_DIR', 'FIXTURES_DIR'].includes(key))
+    Object.entries(process.env).filter(([key]) => !['DATABASE_URL', 'DATABASE_FILE', 'HTTP_HOST', 'HTTP_PORT', 'DATA_DIR', 'TELEMETRY_SOURCE', 'DEV_REPLAY', 'CATALOGUE_DIR', 'CATALOGUE_TIMEOUT_MS', 'AUDIO_DIR', 'FIXTURES_DIR'].includes(key))
   );
   const child = spawn(process.execPath, [builtMain], { cwd, env: { ...inherited, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '';

@@ -1,3 +1,5 @@
+# Only for pnpm db:import-postgres. GT7 Tutor 1.x kept its data in this PostgreSQL database.
+# GT7 Tutor itself keeps its data in a SQLite file and does not need Docker.
 name: gt7-tutor
 
 services:

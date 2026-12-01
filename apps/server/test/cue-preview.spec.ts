@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readSamples } from '@gt7/capture';
 import { cutToTimerRun, replayCoach } from '@gt7/core';
 import type { CuePreview, PreviewCue } from '@gt7/contracts';
 import { TestApi, createReplayApp, insertAttempt } from './support/api.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import type { FixtureReplays } from './support/replay-sources.js';
 import { anotherProfile, firstProfile } from './support/session.js';
 
@@ -41,7 +41,7 @@ describe('cue preview', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -50,8 +50,8 @@ describe('cue preview', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
-    ({ app, replays, dataDir } = await createReplayApp(database.url));
+    await clearTables(db, 'users', 'sessions', 'settings');
+    ({ app, replays, dataDir } = await createReplayApp(database.file));
     cookie = await firstProfile(app);
     exerciseId = await api.exercise();
   });

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalogue } from '@gt7/contracts';
@@ -9,7 +9,7 @@ import { CatalogueService } from '../src/catalogue/catalogue.service.js';
 import { CATALOGUE_FETCH } from '../src/catalogue/catalogue.tokens.js';
 import { createTestApp } from './support/app.js';
 import { keepFirstTests, recordedSources, withExtraTest, type SourceStub } from './support/catalogue-sources.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { cookiePair, sessionCookie } from './support/session.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 
@@ -38,7 +38,7 @@ describe('catalogue', () => {
   async function start(sources: SourceStub | typeof fetch = throwingFetch, env: Record<string, string> = {}) {
     await app?.close();
     const fetchFunction = typeof sources === 'function' ? sources : sources.fetch;
-    app = await createTestApp(database.url, {
+    app = await createTestApp(database.file, {
       env: { DATA_DIR: dataDir, ...env },
       override: builder => builder.overrideProvider(CATALOGUE_FETCH).useValue(fetchFunction)
     });
@@ -68,7 +68,7 @@ describe('catalogue', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -78,7 +78,7 @@ describe('catalogue', () => {
 
   beforeEach(async () => {
     vi.useRealTimers();
-    await db.raw('truncate table users, sessions cascade');
+    await clearTables(db, 'users', 'sessions');
     dataDir = testTempDir('gt7-server-');
   });
 

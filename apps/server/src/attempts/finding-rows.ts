@@ -31,15 +31,15 @@ export function findingRow(attemptId: string, referenceId: string, finding: Find
 
 export async function saveComparison(trx: Knex.Transaction, attemptId: string, referenceId: string, comparison: FocusAttempt): Promise<void> {
   const { findings, losses } = comparison;
-  const written = await trx.raw<{ rows: { inserted: boolean }[] }>(
-    `insert into attempt_comparisons (attempt_id, reference_id, version, turn_losses) values (?, ?, ?, ?::jsonb)
-     on conflict (attempt_id, reference_id) do update set version = excluded.version, turn_losses = excluded.turn_losses
-     where attempt_comparisons.version < excluded.version
-     returning (xmax = 0) as inserted`,
-    [attemptId, referenceId, COMPARISON_VERSION, JSON.stringify(losses)]
-  );
-  const [row] = written.rows;
-  if (!row) return;
-  if (!row.inserted) await trx('attempt_findings').where({ attempt_id: attemptId, reference_id: referenceId }).delete();
+  const key = { attempt_id: attemptId, reference_id: referenceId };
+  const stored = await trx('attempt_comparisons').where(key).first<{ version: number } | undefined>('version');
+  if (stored && stored.version >= COMPARISON_VERSION) return;
+  const values = { version: COMPARISON_VERSION, turn_losses: JSON.stringify(losses) };
+  if (stored) {
+    await trx('attempt_comparisons').where(key).update(values);
+    await trx('attempt_findings').where(key).delete();
+  } else {
+    await trx('attempt_comparisons').insert({ ...key, ...values });
+  }
   if (findings.length > 0) await trx('attempt_findings').insert(findings.map(finding => findingRow(attemptId, referenceId, finding)));
 }

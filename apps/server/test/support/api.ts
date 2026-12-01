@@ -23,10 +23,10 @@ export type ReplayAppOptions = {
   override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
 };
 
-export async function createReplayApp(databaseUrl: string, options: ReplayAppOptions = {}): Promise<ReplayApp> {
+export async function createReplayApp(databaseFile: string, options: ReplayAppOptions = {}): Promise<ReplayApp> {
   const replays = new FixtureReplays();
   const dataDir = options.dataDir ?? testTempDir('gt7-server-');
-  const app = await createTestApp(databaseUrl, {
+  const app = await createTestApp(databaseFile, {
     env: { DATA_DIR: dataDir, TELEMETRY_SOURCE: 'replay', ...options.env },
     override: builder => {
       const replaced = builder.overrideProvider(TELEMETRY_SOURCE_FACTORY).useValue(replays.factory);

@@ -50,6 +50,7 @@ import {
 } from '../ownership/owned.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { KNEX } from '../storage/knex.provider.js';
+import { isForeignKeyViolation } from '../storage/sqlite-errors.js';
 import { dropOldest } from '../drop-oldest.js';
 
 type ReferenceSource = {
@@ -60,17 +61,11 @@ type ReferenceSource = {
   origin: ReferenceOrigin;
 };
 
-type ReferenceListRow = ReferenceRow & { attempt_count: number; active: boolean };
+type ReferenceListRow = ReferenceRow & { attempt_count: number; active: number };
 
 export type ReferenceDeleteGate = (userId: string, referenceId: string) => Promise<void>;
 
-const FOREIGN_KEY_VIOLATION = '23503';
-
 export const ANALYSIS_CACHE_SIZE = 8;
-
-function isForeignKeyViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === FOREIGN_KEY_VIOLATION;
-}
 
 function referenceInfo(row: ReferenceListRow): ReferenceInfo {
   return {
@@ -82,7 +77,7 @@ function referenceInfo(row: ReferenceListRow): ReferenceInfo {
     origin: row.origin,
     gameVersion: row.game_version,
     needsCheck: row.needs_check,
-    active: row.active,
+    active: row.active === 1,
     attemptCount: row.attempt_count,
     createdAt: row.created_at.toISOString()
   };
@@ -354,6 +349,6 @@ export class ReferencesService {
       .where(where)
       .groupBy('r.id', 'e.active_reference_id')
       .orderBy([{ column: 'r.created_at', order: 'desc' }, { column: 'r.id', order: 'desc' }])
-      .select<ReferenceListRow[]>('r.*', this.db.raw('count(a.id)::int as attempt_count'), this.db.raw('coalesce(e.active_reference_id = r.id, false) as active'));
+      .select<ReferenceListRow[]>('r.*', this.db.raw('count(a.id) as attempt_count'), this.db.raw('coalesce(e.active_reference_id = r.id, 0) as active'));
   }
 }

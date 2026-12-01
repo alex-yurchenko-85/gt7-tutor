@@ -1,12 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../src/auth/auth.service.js';
 import { SESSION_COOKIE, readCookie } from '../src/auth/session-cookie.js';
 import { PING_INTERVAL_MS } from '../src/live/live-hub.service.js';
 import { createTestApp } from './support/app.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { listen, openLive } from './support/live.js';
 import { PASSWORD, cookiePair, firstProfile as createFirstProfile, sessionCookie } from './support/session.js';
 
@@ -20,7 +20,7 @@ describe('profiles and sessions', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -29,8 +29,8 @@ describe('profiles and sessions', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table sessions, users cascade');
-    app = await createTestApp(database.url);
+    await clearTables(db, 'sessions', 'users');
+    app = await createTestApp(database.file);
   });
 
   afterEach(async () => {
@@ -129,11 +129,11 @@ describe('profiles and sessions', () => {
 
   it('sign_in_removes_expired_sessions', async () => {
     await firstProfile();
-    await db('sessions').update({ expires_at: db.raw("now() - interval '1 second'") });
+    await db('sessions').update({ expires_at: new Date(Date.now() - 1000) });
     await http().post('/api/auth/sign-in').send(credentials).expect(200);
-    const rows = await db('sessions').where('expires_at', '<=', db.fn.now());
+    const rows = await db('sessions').where('expires_at', '<=', new Date());
     expect(rows).toEqual([]);
-    expect(await db('sessions').count<{ count: string }[]>('* as count')).toEqual([{ count: '1' }]);
+    expect(await db('sessions').count<{ count: string }[]>('* as count')).toEqual([{ count: 1 }]);
   });
 
   it('change_password_needs_current_password', async () => {
@@ -224,7 +224,7 @@ describe('profiles and sessions', () => {
     const mine = await openLive(port, cookie);
     await mine.waitFor('state');
     const expiredAt = Date.now();
-    await db('sessions').update({ expires_at: db.raw("now() - interval '1 second'") });
+    await db('sessions').update({ expires_at: new Date(Date.now() - 1000) });
     expect(await mine.closed).toEqual({ code: 4401, reason: 'Session ended' });
     expect(Date.now() - expiredAt).toBeLessThan(PING_INTERVAL_MS + 500);
   });
@@ -262,7 +262,7 @@ describe('profiles and sessions', () => {
 
   it('expired_session_is_rejected', async () => {
     const cookie = await firstProfile();
-    await db('sessions').update({ expires_at: db.raw("now() - interval '1 second'") });
+    await db('sessions').update({ expires_at: new Date(Date.now() - 1000) });
     await http().post('/api/profiles').set('Cookie', cookie).send({ name: 'Second', password: 'second password' }).expect(401);
     const state = await http().get('/api/auth/state').set('Cookie', cookie).expect(200);
     expect(state.body.user).toBeNull();

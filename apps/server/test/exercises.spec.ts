@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readRaw, readSamples } from '@gt7/capture';
@@ -10,7 +10,7 @@ import { KPH_PER_MPS, type RawDatagram } from '@gt7/contracts';
 import { cornerInfos } from '../src/references/references.service.js';
 import { KNEX } from '../src/storage/knex.provider.js';
 import { CLEAN_ATTEMPT, DEMONSTRATION, INTERLAGOS_TARGET_MS, TestApi, createReplayApp, insertAttempt, rawPathOf, type Range } from './support/api.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { listen, openLive, type LiveConnection } from './support/live.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 import type { FixtureReplays } from './support/replay-sources.js';
@@ -42,7 +42,7 @@ describe('exercises, captures and references', () => {
 
   async function start(env: Record<string, string> = {}) {
     await app?.close();
-    ({ app, replays } = await createReplayApp(database.url, { dataDir, env }));
+    ({ app, replays } = await createReplayApp(database.file, { dataDir, env }));
   }
 
   async function voiceDevice(): Promise<LiveConnection> {
@@ -83,7 +83,7 @@ describe('exercises, captures and references', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -92,7 +92,7 @@ describe('exercises, captures and references', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
+    await clearTables(db, 'users', 'sessions', 'settings');
     dataDir = testTempDir('gt7-server-');
     await start();
     cookie = await firstProfile(app!);
@@ -460,9 +460,9 @@ describe('exercises, captures and references', () => {
       appDb.off('query', record);
     }
     expect(refused.body).toEqual({ code: 'reference-in-use' });
-    const deleteAt = queries.findIndex(sql => sql.startsWith('delete from "references"'));
+    const deleteAt = queries.findIndex(sql => sql.startsWith('delete from `references`'));
     expect(deleteAt).toBeGreaterThanOrEqual(0);
-    expect(queries.slice(0, deleteAt).filter(sql => sql.includes('"attempts"'))).toEqual([]);
+    expect(queries.slice(0, deleteAt).filter(sql => sql.includes('`attempts`'))).toEqual([]);
     expect(await db('references').where({ id: used })).toHaveLength(1);
   });
 

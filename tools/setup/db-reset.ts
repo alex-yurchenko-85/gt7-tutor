@@ -1,51 +1,29 @@
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createDatabase, dropDatabase, migrate } from '../start/database-actions.ts';
-import { adminUrl, configuredDatabaseUrl, databaseName } from '../start/database.ts';
-
-export type DbResetStep =
-  | { kind: 'drop-database'; name: string }
-  | { kind: 'create-database'; name: string }
-  | { kind: 'migrate'; databaseUrl: string };
-
-export function dbResetPlan(databaseUrl: string): DbResetStep[] {
-  const name = databaseName(databaseUrl);
-  return [{ kind: 'drop-database', name }, { kind: 'create-database', name }, { kind: 'migrate', databaseUrl }];
-}
+import { configuredDatabaseFile, databaseFiles } from '../start/database.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const migrationsDir = join(repoRoot, 'apps/server/db/migrations');
 
-async function runStep(step: DbResetStep, databaseUrl: string): Promise<void> {
-  if (step.kind === 'migrate') await migrate(step.databaseUrl, migrationsDir);
-  else if (step.kind === 'drop-database') await dropDatabase(adminUrl(databaseUrl), step.name);
-  else await createDatabase(adminUrl(databaseUrl), step.name);
+// The files to remove. The server makes a new database at its next start.
+export function dbResetPlan(databaseFile: string, root = repoRoot): string[] {
+  return databaseFiles(resolve(root, databaseFile));
 }
 
-async function dbUp(): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn('pnpm', ['db:up'], { cwd: repoRoot, stdio: 'inherit' });
-    child.once('error', reject);
-    child.once('exit', code => (code === 0 ? resolve() : reject(new Error(`pnpm db:up failed with exit code ${code}`))));
-  });
-}
-
-async function main(): Promise<void> {
+function main(): void {
   const envFile = join(repoRoot, '.env');
-  const databaseUrl = configuredDatabaseUrl(process.env, existsSync(envFile) ? readFileSync(envFile, 'utf8') : null);
-  await dbUp();
-  for (const step of dbResetPlan(databaseUrl)) {
-    console.log(`${step.kind} ${step.kind === 'migrate' ? '' : step.name}`.trim());
-    await runStep(step, databaseUrl);
+  const databaseFile = configuredDatabaseFile(process.env, existsSync(envFile) ? readFileSync(envFile, 'utf8') : null);
+  for (const file of dbResetPlan(databaseFile)) {
+    if (!existsSync(file)) continue;
+    rmSync(file);
+    console.log(`removed ${file}`);
   }
-  console.log('The database is ready.');
+  console.log('The database is removed. The server makes a new database at its next start.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    await main();
+    main();
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

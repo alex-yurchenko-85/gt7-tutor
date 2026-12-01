@@ -17,7 +17,7 @@ describe('built server', () => {
   it('built_server_loads_core', async () => {
     const port = await freePort();
     const server = startBuiltServer(
-      { DATABASE_URL: database.url, HTTP_HOST: '127.0.0.1', HTTP_PORT: String(port), DATA_DIR: testTempDir('gt7-server-') },
+      { DATABASE_FILE: database.file, HTTP_HOST: '127.0.0.1', HTTP_PORT: String(port), DATA_DIR: testTempDir('gt7-server-') },
       testTempDir('gt7-server-')
     );
     try {
@@ -31,9 +31,9 @@ describe('built server', () => {
   });
 
   it('invalid_config_stops_start', async () => {
-    const server = startBuiltServer({ HTTP_PORT: String(await freePort()) }, testTempDir('gt7-server-'));
+    const server = startBuiltServer({ HTTP_PORT: 'not-a-port' }, testTempDir('gt7-server-'));
     const code = await server.exited;
     expect(code).not.toBe(0);
-    expect(server.output()).toContain('DATABASE_URL');
+    expect(server.output()).toContain('HTTP_PORT');
   });
 });

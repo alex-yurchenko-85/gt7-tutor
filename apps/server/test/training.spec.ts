@@ -1,7 +1,7 @@
 import { createWriteStream, readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OpenStream } from '@gt7/capture';
@@ -12,9 +12,10 @@ import { SampleCache } from '../src/captures/sample-cache.js';
 import { MONO_CLOCK } from '../src/clock/mono-clock.js';
 import { LiveHub } from '../src/live/live-hub.service.js';
 import { ReferencesService } from '../src/references/references.service.js';
+import { KNEX } from '../src/storage/knex.provider.js';
 import { TrainingService } from '../src/training/training.service.js';
 import { DEMONSTRATION, TestApi, createReplayApp, type Range } from './support/api.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { ManualSource, TestClock, fixtureRows, listen, openLive, type LiveConnection } from './support/live.js';
 import { eventually } from '../../../tools/testing/eventually.js';
 import type { FixtureReplays } from './support/replay-sources.js';
@@ -141,7 +142,7 @@ describe('training pipeline and live protocol', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
     slowRun = await fixtureRows('ce-slow');
     pauseRun = await fixtureRows('ce-pause');
   });
@@ -152,12 +153,12 @@ describe('training pipeline and live protocol', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
+    await clearTables(db, 'users', 'sessions', 'settings');
     clock = new TestClock();
     opener = new SwitchableOpener();
     samples = new GatedSampleCache();
     closed = false;
-    ({ app, replays } = await createReplayApp(database.url, {
+    ({ app, replays } = await createReplayApp(database.file, {
       override: builder =>
         builder
           .overrideProvider(MONO_CLOCK)
@@ -189,7 +190,7 @@ describe('training pipeline and live protocol', () => {
     const cues = (await cueEvents(attempt.id)).filter(row => !String(row.outcome).startsWith('suppressed'));
     expect(cues.map(row => row.event_key)).toEqual([...goldenKeys, 'focus']);
     expect(cues.every(row => row.outcome === 'no-device')).toBe(true);
-    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: '1' }]);
+    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: 1 }]);
   });
 
   it('training_stores_the_game_time', async () => {
@@ -198,7 +199,7 @@ describe('training pipeline and live protocol', () => {
     const [attempt] = await storedAttempts();
     await http().post('/api/training/disarm').set('Cookie', cookie).expect(201);
     expect(attempt).toMatchObject({ completion: 'complete', reason: 'game-timer', game_ms: 17071 });
-    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: '1' }]);
+    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: 1 }]);
     const summary = await http().get(`/api/attempts/${attempt.id}`).set('Cookie', cookie).expect(200);
     expect(summary.body).toMatchObject({ timeMs: 17071 });
   });
@@ -221,7 +222,7 @@ describe('training pipeline and live protocol', () => {
     const [attempt] = await storedAttempts();
     await http().post('/api/training/disarm').set('Cookie', cookie).expect(201);
     expect(attempt).toMatchObject({ completion: 'aborted', reason: 'left-track', game_ms: null });
-    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: '1' }]);
+    expect(await db('attempts').where({ exercise_id: exerciseId }).count('* as count')).toEqual([{ count: 1 }]);
   });
 
   it('replay_slow_run_reports_gap', async () => {
@@ -269,8 +270,12 @@ describe('training pipeline and live protocol', () => {
     first.emit(slowRun.slice(0, 1000));
     const stopped = await watcher.waitFor('state', message => message.state.mode === 'driving');
     expect(stopped.state.attemptNumber).toBe(1);
-    await db.raw("create function slow_attempt_insert() returns trigger language plpgsql as $$ begin perform pg_sleep(0.5); return new; end $$");
-    await db.raw('create trigger slow_attempt_insert before insert on attempts for each row execute function slow_attempt_insert()');
+    const client = app.get<Knex>(KNEX).client as unknown as { _query(connection: unknown, query: { sql: string }): Promise<unknown> };
+    const query = client._query;
+    client._query = async function slowAttemptInsert(connection, obj) {
+      if (obj.sql.startsWith('insert into `attempts`')) await new Promise(resolve => setTimeout(resolve, 500));
+      return query.call(this, connection, obj);
+    };
     try {
       await http().post('/api/training/disarm').set('Cookie', cookie).expect(201);
       const second = new ManualSource();
@@ -282,8 +287,7 @@ describe('training pipeline and live protocol', () => {
       expect(driving.state.attemptNumber).toBe(stored.length + 1);
       await http().post('/api/training/disarm').set('Cookie', cookie).expect(201);
     } finally {
-      await db.raw('drop trigger if exists slow_attempt_insert on attempts');
-      await db.raw('drop function if exists slow_attempt_insert()');
+      client._query = query;
     }
   });
 

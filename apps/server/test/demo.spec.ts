@@ -1,10 +1,10 @@
 import { createSocket } from 'node:dgram';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from './support/app.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { eventually } from '../../../tools/testing/eventually.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 import { cookiePair, firstProfile, sessionCookie } from './support/session.js';
@@ -49,9 +49,9 @@ describe('demo mode', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
     dataDir = testTempDir('gt7-server-');
-    app = await demoApp(database.url, dataDir);
+    app = await demoApp(database.file, dataDir);
     cookie = await signInDemo(app);
     exerciseId = (await http().get('/api/exercises').set('Cookie', cookie).expect(200)).body[0].id;
   }, SEED_TIMEOUT_MS + 10000);
@@ -136,7 +136,7 @@ describe('demo mode', () => {
 
   it('seed_is_idempotent', async () => {
     await app.close();
-    app = await demoApp(database.url, dataDir);
+    app = await demoApp(database.file, dataDir);
     cookie = await signInDemo(app);
     const count = async (table: string) => Number((await db(table).count('* as count'))[0]!.count);
     expect(await count('users')).toBe(1);
@@ -155,7 +155,7 @@ describe('outside demo mode', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    app = await createTestApp(database.url, { env: { TELEMETRY_SOURCE: 'replay' } });
+    app = await createTestApp(database.file, { env: { TELEMETRY_SOURCE: 'replay' } });
   });
 
   afterAll(async () => {
@@ -168,7 +168,7 @@ describe('outside demo mode', () => {
   });
 
   it('app_info_reports_console_required', async () => {
-    const udp = await createTestApp(database.url, { env: { TELEMETRY_SOURCE: 'udp' } });
+    const udp = await createTestApp(database.file, { env: { TELEMETRY_SOURCE: 'udp' } });
     try {
       expect((await request(udp.getHttpServer()).get('/api/app-info').expect(200)).body).toEqual({ demo: null, consoleRequired: true });
     } finally {

@@ -5,11 +5,11 @@ import { parseAppConfig } from '../../src/config/app-config.js';
 
 describe('AppConfig', () => {
   it('defaults_follow_the_specification', () => {
-    expect(parseAppConfig({ DATABASE_URL: 'postgres://u:p@localhost:5432/db' })).toEqual({
+    expect(parseAppConfig({})).toEqual({
       HTTP_HOST: '0.0.0.0',
       HTTP_PORT: 3000,
-      DATABASE_URL: 'postgres://u:p@localhost:5432/db',
       DATA_DIR: resolve('data'),
+      DATABASE_FILE: resolve('data', 'gt7-tutor.sqlite'),
       TELEMETRY_SOURCE: 'udp',
       DEV_REPLAY: false,
       DEMO_MODE: false,
@@ -22,26 +22,31 @@ describe('AppConfig', () => {
   });
 
   it('invalid_values_name_the_variable', () => {
-    expect(() => parseAppConfig({ DATABASE_URL: 'postgres://x', HTTP_PORT: 'abc' })).toThrow(/HTTP_PORT/);
-    expect(() => parseAppConfig({ DATABASE_URL: 'postgres://x', TELEMETRY_SOURCE: 'tcp' })).toThrow(/TELEMETRY_SOURCE/);
-    expect(() => parseAppConfig({ DATABASE_URL: 'postgres://x', DEV_REPLAY: 'yes' })).toThrow(/DEV_REPLAY/);
-    expect(() => parseAppConfig({})).toThrow(/DATABASE_URL/);
+    expect(() => parseAppConfig({ HTTP_PORT: 'abc' })).toThrow(/HTTP_PORT/);
+    expect(() => parseAppConfig({ TELEMETRY_SOURCE: 'tcp' })).toThrow(/TELEMETRY_SOURCE/);
+    expect(() => parseAppConfig({ DEV_REPLAY: 'yes' })).toThrow(/DEV_REPLAY/);
+    expect(() => parseAppConfig({ DATABASE_FILE: '' })).toThrow(/DATABASE_FILE/);
+  });
+
+  it('database_file_follows_the_data_folder_unless_it_is_set', () => {
+    expect(parseAppConfig({ DATA_DIR: '/srv/gt7' }).DATABASE_FILE).toBe('/srv/gt7/gt7-tutor.sqlite');
+    expect(parseAppConfig({ DATA_DIR: '/srv/gt7', DATABASE_FILE: 'other/db.sqlite' }).DATABASE_FILE).toBe(resolve('other/db.sqlite'));
   });
 
   it('dev_replay_and_loopback_are_configurable', () => {
-    const config = parseAppConfig({ DATABASE_URL: 'postgres://x', HTTP_HOST: '127.0.0.1', DEV_REPLAY: '1', TELEMETRY_SOURCE: 'replay' });
+    const config = parseAppConfig({ HTTP_HOST: '127.0.0.1', DEV_REPLAY: '1', TELEMETRY_SOURCE: 'replay' });
     expect(config.HTTP_HOST).toBe('127.0.0.1');
     expect(config.DEV_REPLAY).toBe(true);
     expect(config.TELEMETRY_SOURCE).toBe('replay');
   });
 
   it('demo_mode_is_off_by_default', () => {
-    expect(parseAppConfig({ DATABASE_URL: 'postgres://x' }).DEMO_MODE).toBe(false);
+    expect(parseAppConfig({}).DEMO_MODE).toBe(false);
   });
 
   it('demo_mode_needs_the_replay_source', () => {
-    expect(() => parseAppConfig({ DATABASE_URL: 'postgres://x', DEMO_MODE: '1' })).toThrow(/DEMO_MODE/);
-    expect(() => parseAppConfig({ DATABASE_URL: 'postgres://x', DEMO_MODE: '1', TELEMETRY_SOURCE: 'udp' })).toThrow(/DEMO_MODE/);
-    expect(parseAppConfig({ DATABASE_URL: 'postgres://x', DEMO_MODE: '1', TELEMETRY_SOURCE: 'replay' }).DEMO_MODE).toBe(true);
+    expect(() => parseAppConfig({ DEMO_MODE: '1' })).toThrow(/DEMO_MODE/);
+    expect(() => parseAppConfig({ DEMO_MODE: '1', TELEMETRY_SOURCE: 'udp' })).toThrow(/DEMO_MODE/);
+    expect(parseAppConfig({ DEMO_MODE: '1', TELEMETRY_SOURCE: 'replay' }).DEMO_MODE).toBe(true);
   });
 });
