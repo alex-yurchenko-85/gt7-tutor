@@ -8,5 +8,6 @@ coverage/
 *.tsbuildinfo
 .superpowers/
 .demo/
+/release/
 CLAUDE.md
 AGENTS.md
