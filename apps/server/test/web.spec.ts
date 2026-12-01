@@ -64,7 +64,7 @@ describe('web interface and reception check', () => {
     await app?.close();
     app = null;
     const db = connect(database.file);
-    await clearTables(db, 'users', 'sessions', 'settings');
+    await clearTables(db, 'users', 'settings');
     await db.destroy();
   });
 

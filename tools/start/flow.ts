@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { needsBuild, STAMP_PATH } from './build-stamp.ts';
-import { DATABASE_FILE_NAME, databaseFiles, DEMO_DIR, postgresDatabaseUrl } from './database.ts';
+import { DATABASE_FILE_NAME, databaseFiles, DEFAULT_PORT, DEMO_DIR, isPostgresUrl } from './database.ts';
 import { changelogVersion, KEEP_LOGS, lastLines, LOG_DIR, logFileName, logHeader, logsToRemove } from './logs.ts';
 import type { StartOptions } from './options.ts';
 import { readyBlock } from './ready.ts';
@@ -16,7 +16,7 @@ export type StartRunner = {
   system: { node: string; platform: string };
   print(line: string): void;
   ask(question: string): Promise<string>;
-  run(command: string, args: string[], options?: { quiet?: boolean }): Promise<number>;
+  run(command: string, args: string[]): Promise<number>;
   exists(path: string): boolean;
   readText(path: string): string | null;
   writeText(path: string, text: string): void;
@@ -37,7 +37,6 @@ export type StartRunner = {
 export const RESET_QUESTION = 'Type yes to remove all GT7 Tutor data: ';
 export const STOPPED = 'Stopped.';
 export const ABORTED_EXIT = 130;
-const DEFAULT_PORT = 3000;
 const DEMO_PORT = 3001;
 const LOG_TAIL = 20;
 
@@ -123,7 +122,7 @@ async function startFlow(runner: StartRunner, options: StartOptions, signal: Abo
       reset = true;
     }
     if (reset) runner.remove(dataDir);
-  } else if (postgresDatabaseUrl(envText) !== null) {
+  } else if (isPostgresUrl(envFile.DATABASE_URL)) {
     runner.print(POSTGRES_HINT);
   }
 

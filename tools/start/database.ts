@@ -2,10 +2,12 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 export const DATABASE_FILE_NAME = 'gt7-tutor.sqlite';
-export const DEFAULT_DATA_DIR = './data';
+export const DEFAULT_PORT = 3000;
 export const DEMO_DIR = '.demo';
+const DEFAULT_DATA_DIR = './data';
 
-function configured(env: NodeJS.ProcessEnv, envFileText: string | null, key: string): string | undefined {
+// The value of the process environment, else of .env.
+export function configured(env: NodeJS.ProcessEnv, envFileText: string | null, key: string): string | undefined {
   if (env[key]) return env[key];
   if (envFileText === null) return undefined;
   return parseEnv(envFileText)[key] || undefined;
@@ -22,8 +24,6 @@ export function databaseFiles(file: string): string[] {
 }
 
 // GT7 Tutor 1.x kept its data in PostgreSQL. Such an installation still has DATABASE_URL in .env.
-export function postgresDatabaseUrl(envFileText: string | null): string | null {
-  if (envFileText === null) return null;
-  const url = parseEnv(envFileText).DATABASE_URL;
-  return url && /^postgres(ql)?:\/\//.test(url) ? url : null;
+export function isPostgresUrl(url: string | undefined): boolean {
+  return url !== undefined && /^postgres(ql)?:\/\//.test(url);
 }

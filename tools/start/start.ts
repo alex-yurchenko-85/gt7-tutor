@@ -1,6 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -10,6 +9,7 @@ import { buildInputs, inputHash } from './build-stamp.ts';
 import { configuredDatabaseFile } from './database.ts';
 import { ABORTED_EXIT, runStart, type ServerHandle, type StartRunner } from './flow.ts';
 import { parseStartOptions, type StartOptions } from './options.ts';
+import { portFree } from './port.ts';
 import { lanAddresses, pnpmCommand } from './ready.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -57,14 +57,6 @@ function listDir(path: string): string[] {
   } catch {
     return [];
   }
-}
-
-function portFree(port: number): Promise<boolean> {
-  return new Promise(done => {
-    const server = createServer();
-    server.once('error', () => done(false));
-    server.listen({ port, host: '0.0.0.0', exclusive: true }, () => server.close(() => done(true)));
-  });
 }
 
 async function ask(question: string, onSignal: () => void, signal: AbortSignal): Promise<string> {

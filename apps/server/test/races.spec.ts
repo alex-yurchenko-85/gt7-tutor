@@ -12,6 +12,7 @@ import { importRaceFile } from '../src/races/race-import.app.js';
 import { RaceImport } from '../src/races/race-import.service.js';
 import { RACE_SHUTDOWN_WAIT_MS } from '../src/races/race-recorder.service.js';
 import { TestApi, createReplayApp } from './support/api.js';
+import { SQLITE_CONSTRAINT_CHECK } from '../src/storage/sqlite-errors.js';
 import { clearTables, connect, createDisposableDatabase, createMigratedDatabase, migrationConfig, type DisposableDatabase } from './support/database.js';
 import { ManualSource, TestClock, fixtureRows, listen, openLive, type LiveConnection } from './support/live.js';
 import { raceRows, writeRaceRaw } from './support/race-raw.js';
@@ -21,7 +22,6 @@ import { eventually } from '../../../tools/testing/eventually.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 import { raceOf, renumber, syntheticSample } from '../../../packages/core/test/synthetic.js';
 
-const SQLITE_CONSTRAINT_CHECK = 275;
 const THREE_LAPS = [60000, 58000, 59000];
 
 class GatedSampleCache extends SampleCache {
@@ -158,7 +158,7 @@ describe('race recorder', () => {
   });
 
   beforeEach(async () => {
-    await clearTables(db, 'users', 'sessions', 'settings');
+    await clearTables(db, 'users', 'settings');
     await start();
     cookie = await firstProfile(app);
   });
@@ -1032,7 +1032,7 @@ describe('race recorder', () => {
   });
 
   it('migrates down and up', async () => {
-    const disposable = await createDisposableDatabase();
+    const disposable = createDisposableDatabase();
     const migrated = connect(disposable.file);
     try {
       await migrated.migrate.latest(migrationConfig());

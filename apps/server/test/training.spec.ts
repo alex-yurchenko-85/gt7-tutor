@@ -153,7 +153,7 @@ describe('training pipeline and live protocol', () => {
   });
 
   beforeEach(async () => {
-    await clearTables(db, 'users', 'sessions', 'settings');
+    await clearTables(db, 'users', 'settings');
     clock = new TestClock();
     opener = new SwitchableOpener();
     samples = new GatedSampleCache();

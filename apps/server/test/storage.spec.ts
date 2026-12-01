@@ -7,11 +7,10 @@ import { ConfigModule } from '@nestjs/config';
 import { KNEX, openDatabase } from '../src/storage/knex.provider.js';
 import { insertRows, MAX_INSERT_ROWS } from '../src/storage/sqlite-client.js';
 import { StorageModule } from '../src/storage/storage.module.js';
+import { SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_FOREIGNKEY } from '../src/storage/sqlite-errors.js';
 import { connect, createDisposableDatabase, createMigratedDatabase, migrationConfig, type DisposableDatabase } from './support/database.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 
-const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
-const SQLITE_CONSTRAINT_CHECK = 275;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const applicationTables = ['users', 'sessions', 'settings', 'exercises', 'captures', 'references', 'attempts', 'cue_events', 'attempt_findings', 'attempt_comparisons', 'races', 'race_laps', 'race_events'];
@@ -22,7 +21,7 @@ async function tableNames(db: Knex): Promise<string[]> {
 }
 
 async function withDatabase(test: (db: Knex) => Promise<void>): Promise<void> {
-  const database = await createDisposableDatabase();
+  const database = createDisposableDatabase();
   const db = connect(database.file);
   try {
     await test(db);

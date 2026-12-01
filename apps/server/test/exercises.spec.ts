@@ -92,7 +92,7 @@ describe('exercises, captures and references', () => {
   });
 
   beforeEach(async () => {
-    await clearTables(db, 'users', 'sessions', 'settings');
+    await clearTables(db, 'users', 'settings');
     dataDir = testTempDir('gt7-server-');
     await start();
     cookie = await firstProfile(app!);

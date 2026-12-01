@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const FILES = ['start.ts', 'flow.ts', 'options.ts', 'build-stamp.ts', 'logs.ts', 'ready.ts', 'database.ts'];
+const FILES = ['start.ts', 'flow.ts', 'options.ts', 'build-stamp.ts', 'logs.ts', 'ready.ts', 'database.ts', 'port.ts'];
 
 function staticSources(text: string): string[] {
   const pattern = /^\s*(?:import|export)\s[^;]*?\sfrom\s+['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;

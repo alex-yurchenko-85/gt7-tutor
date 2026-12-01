@@ -2,18 +2,17 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseEnv } from 'node:util';
 import type { Knex } from 'knex';
-import { configuredDatabaseFile } from '../start/database.ts';
+import { configured, configuredDatabaseFile } from '../start/database.ts';
 
 // Copies the data of GT7 Tutor 1.x from PostgreSQL into the SQLite database file. It runs once per installation.
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const serverImport = new URL('../../apps/server/dist/storage/knex.provider.js', import.meta.url);
+const clientImport = new URL('../../apps/server/dist/storage/sqlite-client.js', import.meta.url);
 
 export const DEFAULT_POSTGRES_URL = 'postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor';
 export const LAST_POSTGRES_MIGRATION = '015-circuit-experience-sectors.cjs';
-const BATCH_ROWS = 200;
 
 // Parents come before children. exercises.active_reference_id points forward to references,
 // so the foreign keys are checked at the commit and not at each insert.
@@ -34,21 +33,19 @@ export function sqliteRow(row: Row, columns: Column[]): Row {
 }
 
 export function postgresUrl(env: NodeJS.ProcessEnv, envFileText: string | null): string {
-  if (env.DATABASE_URL) return env.DATABASE_URL;
-  const fromFile = envFileText === null ? undefined : parseEnv(envFileText).DATABASE_URL;
-  return fromFile || DEFAULT_POSTGRES_URL;
+  return configured(env, envFileText, 'DATABASE_URL') ?? DEFAULT_POSTGRES_URL;
 }
 
-async function copyTables(source: Knex, target: Knex): Promise<Record<string, number>> {
+type InsertRows = (db: Knex.Transaction, table: string, rows: object[]) => Promise<void>;
+
+async function copyTables(source: Knex, target: Knex, insertRows: InsertRows): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   await target.transaction(async trx => {
     await trx.raw('pragma defer_foreign_keys = on');
     for (const table of TABLES) {
-      const columns = (await trx.raw<Column[]>('select name, type from pragma_table_info(?)', [table])).map(({ name, type }) => ({ name, type }));
+      const columns = await trx.raw<Column[]>('select name, type from pragma_table_info(?)', [table]);
       const rows = (await source(table).select()) as Row[];
-      for (let start = 0; start < rows.length; start += BATCH_ROWS) {
-        await trx(table).insert(rows.slice(start, start + BATCH_ROWS).map(row => sqliteRow(row, columns)));
-      }
+      await insertRows(trx, table, rows.map(row => sqliteRow(row, columns)));
       counts[table] = rows.length;
     }
   });
@@ -68,6 +65,7 @@ async function main(): Promise<void> {
 
   const { default: knex } = await import('knex');
   const { openDatabase } = (await import(serverImport.href)) as { openDatabase(file: string): Promise<Knex> };
+  const { insertRows } = (await import(clientImport.href)) as { insertRows: InsertRows };
   const source = knex({ client: 'pg', connection: url });
   const target = await openDatabase(databaseFile);
   try {
@@ -75,7 +73,7 @@ async function main(): Promise<void> {
     const done = (await source('knex_migrations').pluck<string[]>('name')).includes(LAST_POSTGRES_MIGRATION);
     if (!done) throw new Error(`The PostgreSQL database is not at migration ${LAST_POSTGRES_MIGRATION}. Start GT7 Tutor 1.x once with this database, then import again.`);
     if (await target('users').first('id')) throw new Error(`${databaseFile} already has profiles. Run pnpm db:reset first to import into an empty database.`);
-    const counts = await copyTables(source, target);
+    const counts = await copyTables(source, target, insertRows);
     for (const table of TABLES) console.log(`${table}: ${counts[table]}`);
     console.log(`The data is in ${databaseFile}. Raw captures stay in DATA_DIR/raw. Remove DATABASE_URL from .env. Then "docker compose down" stops PostgreSQL.`);
   } finally {

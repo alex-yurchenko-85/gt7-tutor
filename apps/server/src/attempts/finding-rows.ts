@@ -35,7 +35,7 @@ export async function saveComparison(trx: Knex.Transaction, attemptId: string, r
   const key = { attempt_id: attemptId, reference_id: referenceId };
   const stored = await trx('attempt_comparisons').where(key).first<{ version: number } | undefined>('version');
   if (stored && stored.version >= COMPARISON_VERSION) return;
-  const values = { version: COMPARISON_VERSION, turn_losses: JSON.stringify(losses) };
+  const values = { version: COMPARISON_VERSION, turn_losses: losses };
   if (stored) {
     await trx('attempt_comparisons').where(key).update(values);
     await trx('attempt_findings').where(key).delete();

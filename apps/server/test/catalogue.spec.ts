@@ -78,7 +78,7 @@ describe('catalogue', () => {
 
   beforeEach(async () => {
     vi.useRealTimers();
-    await clearTables(db, 'users', 'sessions');
+    await clearTables(db, 'users');
     dataDir = testTempDir('gt7-server-');
   });
 

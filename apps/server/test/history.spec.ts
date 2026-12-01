@@ -70,7 +70,7 @@ describe('deleting attempts and history', () => {
   });
 
   beforeEach(async () => {
-    await clearTables(db, 'users', 'sessions', 'settings');
+    await clearTables(db, 'users', 'settings');
     ({ app, replays, dataDir } = await createReplayApp(database.file));
     cookie = await firstProfile(app);
   });

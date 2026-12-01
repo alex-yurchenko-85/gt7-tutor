@@ -29,7 +29,7 @@ describe('profiles and sessions', () => {
   });
 
   beforeEach(async () => {
-    await clearTables(db, 'sessions', 'users');
+    await clearTables(db, 'users');
     app = await createTestApp(database.file);
   });
 

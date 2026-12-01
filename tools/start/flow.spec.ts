@@ -64,9 +64,9 @@ function fakeRunner(overrides: Overrides = {}): Fake {
       calls.push(`ask ${question}`);
       return overrides.answer ?? '';
     },
-    run: async (command, args, options) => {
+    run: async (command, args) => {
       const text = [command, ...args].join(' ');
-      calls.push(`run ${text}${options?.quiet ? ' (quiet)' : ''}`);
+      calls.push(`run ${text}`);
       overrides.onRun?.(command, args);
       return overrides.runCodes?.[text] ?? 0;
     },

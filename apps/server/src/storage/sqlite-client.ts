@@ -1,8 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import type { Knex } from 'knex';
+import { isBusy } from './sqlite-errors.js';
 
 // knex has no dialect for the built-in node:sqlite module. Its better-sqlite3 dialect compiles the same SQL,
 // so this client keeps that dialect and replaces only the driver calls. GT7 Tutor then needs no native module.
@@ -14,16 +15,9 @@ type Row = Record<string, unknown>;
 type Column = { name: string; type: string | null };
 type Decoder = (value: unknown) => unknown;
 
-const BUSY_TIMEOUT_MS = 5000;
-const SQLITE_BUSY = 5;
-const SQLITE_LOCKED = 6;
-
 // node:sqlite waits for a lock synchronously, which stops the event loop. Then the connection that holds the lock
 // in this process cannot finish. So the driver does not wait, and the client tries again after a timer.
-function isBusy(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null ? (error as { errcode?: number }).errcode : undefined;
-  return code !== undefined && ((code & 0xff) === SQLITE_BUSY || (code & 0xff) === SQLITE_LOCKED);
-}
+const BUSY_TIMEOUT_MS = 5000;
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -31,11 +25,9 @@ function decoderFor(declaredType: string | null): Decoder | null {
   switch (declaredType?.toLowerCase()) {
     case 'boolean':
       return value => (value === null ? null : value !== 0);
-    case 'datetime':
     case 'timestamp':
       return value => (typeof value === 'number' ? new Date(value) : value);
     case 'json':
-    case 'jsonb':
       return value => (typeof value === 'string' ? JSON.parse(value) : value);
     default:
       return null;
@@ -44,8 +36,8 @@ function decoderFor(declaredType: string | null): Decoder | null {
 
 // The declared column type tells how a value was stored: booleans as 0 or 1, timestamps as epoch milliseconds,
 // JSON as text. Columns made by an expression have no declared type, so their values come back unchanged.
-function decodeRows(statement: StatementSync, rows: Row[]): Row[] {
-  const decoders = (statement.columns() as Column[]).flatMap(column => {
+function decodeRows(columns: Column[], rows: Row[]): Row[] {
+  const decoders = columns.flatMap(column => {
     const decode = decoderFor(column.type);
     return decode ? [{ name: column.name, decode }] : [];
   });
@@ -56,7 +48,7 @@ function decodeRows(statement: StatementSync, rows: Row[]): Row[] {
   });
 }
 
-export function encodeBinding(binding: unknown): unknown {
+function encodeBinding(binding: unknown): unknown {
   if (binding === undefined) return null;
   if (binding instanceof Date) return binding.getTime();
   if (typeof binding === 'boolean') return binding ? 1 : 0;
@@ -101,8 +93,9 @@ export class NodeSqliteClient extends BetterSqliteClient {
   private execute(connection: DatabaseSync, sql: string, obj: QueryObject): QueryObject {
     const statement = connection.prepare(sql);
     const bindings = (obj.bindings ?? []).map(encodeBinding) as never[];
-    if (statement.columns().length > 0) {
-      obj.response = decodeRows(statement, statement.all(...bindings) as Row[]);
+    const columns = statement.columns() as Column[];
+    if (columns.length > 0) {
+      obj.response = decodeRows(columns, statement.all(...bindings) as Row[]);
       return obj;
     }
     const result = statement.run(...bindings);
@@ -110,13 +103,9 @@ export class NodeSqliteClient extends BetterSqliteClient {
     obj.context = { lastID: result.lastInsertRowid, changes: result.changes };
     return obj;
   }
-
-  _formatBindings(bindings: unknown[] | undefined): unknown[] {
-    return (bindings ?? []).map(encodeBinding);
-  }
 }
 
-Object.assign(NodeSqliteClient.prototype, { dialect: 'sqlite3', driverName: 'node:sqlite' });
+Object.assign(NodeSqliteClient.prototype, { driverName: 'node:sqlite' });
 
 export function sqliteConfig(filename: string): Knex.Config {
   return {
