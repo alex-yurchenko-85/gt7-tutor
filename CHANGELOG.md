@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/alex-yurchenko-85/gt7-tutor/compare/v1.18.0...v2.0.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* keep the data in a SQLite file instead of PostgreSQL in Docker ([#25](https://github.com/alex-yurchenko-85/gt7-tutor/issues/25))
+
+### Features
+
+* attach a ready-to-run archive to each release ([#27](https://github.com/alex-yurchenko-85/gt7-tutor/issues/27)) ([ec7e630](https://github.com/alex-yurchenko-85/gt7-tutor/commit/ec7e630fe97011ed34a72aa05e43964df28374b2)), references [#25](https://github.com/alex-yurchenko-85/gt7-tutor/issues/25)
+* keep the data in a SQLite file instead of PostgreSQL in Docker ([#25](https://github.com/alex-yurchenko-85/gt7-tutor/issues/25)) ([81c27da](https://github.com/alex-yurchenko-85/gt7-tutor/commit/81c27da47bfc9dc77fd181896f94a3bde35966c8))
+
 # [1.18.0](https://github.com/alex-yurchenko-85/gt7-tutor/compare/v1.17.0...v1.18.0) (2026-11-24)
 
 ### Features
