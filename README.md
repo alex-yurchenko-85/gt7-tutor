@@ -78,7 +78,7 @@ For developers, [docs/protocol.md](docs/protocol.md#game-timer) gives the detail
 ## Quick setup (macOS and Linux)
 
 1. Install [Node.js 26 or later](https://nodejs.org/en/download) with its installer.
-2. Download GT7 Tutor. On the GitHub page of the project, select **Code**, then **Download ZIP**, and unpack the file. If you use Git, clone the repository instead.
+2. Download GT7 Tutor. Open the [latest release](https://github.com/alex-yurchenko-85/gt7-tutor/releases/latest), download the file `gt7-tutor-<version>.zip` under **Assets**, and unpack it. If you use Git, clone the repository instead.
 3. Start GT7 Tutor in a terminal:
    - On macOS, open **Terminal** from Applications → Utilities.
    - Type `cd` with a space, drag the folder into the terminal window, and press Enter.
@@ -93,8 +93,8 @@ If Node.js is missing or too old, the script stops and tells you what to do.
 The script does not install programs on your computer.
 It copies `.env.example` to `.env` if `.env` does not exist. It never changes an existing `.env`.
 
-The first start installs the packages and builds GT7 Tutor. This takes a few minutes.
-Then the script starts GT7 Tutor.
+The release archive is built already, so the script starts GT7 Tutor at once.
+In a clone of the repository, the first start installs the packages and builds GT7 Tutor. This takes a few minutes.
 GT7 Tutor keeps its data in one file, `data/gt7-tutor.sqlite`. The first start makes this file.
 When GT7 Tutor is ready, the script shows the addresses, for example:
 
@@ -113,7 +113,11 @@ Open the address of `On this computer` in a browser on the same computer.
 The first visit asks you to create a profile. Then the **Get ready to train** page asks for the console address, the voice device and the first exercise.
 The [user guide](docs/user-guide/README.md#create-the-first-profile) shows these steps.
 
-Run `./start.sh` for each start. After an update, the script prepares GT7 Tutor again.
+Run `./start.sh` for each start.
+
+To update GT7 Tutor, stop it, download the archive of the new release and unpack it.
+Then copy the folder `data/` and the file `.env` from the old folder into the new folder.
+In a clone, run `git pull`. Then the script prepares GT7 Tutor again.
 
 ## Manual setup
 

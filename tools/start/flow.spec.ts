@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STAMP_PATH } from './build-stamp.ts';
-import { runStart, type ServerHandle, type StartRunner } from './flow.ts';
+import { PREBUILT_PATH, STAMP_PATH } from './build-stamp.ts';
+import { INCOMPLETE_COPY, runStart, type ServerHandle, type StartRunner } from './flow.ts';
 import type { StartOptions } from './options.ts';
 import { readyBlock } from './ready.ts';
 
@@ -158,6 +158,24 @@ describe('runStart', () => {
     expect(fake.calls.some(call => call.startsWith('run pnpm'))).toBe(false);
     expect(fake.calls).not.toContain(`write ${STAMP_PATH}`);
     expect(fake.lines).not.toContain('Preparing GT7 Tutor (first start or new version), this takes a few minutes');
+  });
+
+  it('prebuilt_copy_never_builds', async () => {
+    const fake = fakeRunner({ files: { [PREBUILT_PATH]: 'c0ffee1234567890\n' } });
+    fake.files.delete(STAMP_PATH);
+    expect(await runStart(fake.runner, options(), signal())).toBe(0);
+    expect(fake.calls).not.toContain('hash');
+    expect(fake.calls.some(call => call.startsWith('run '))).toBe(false);
+    expect(fake.calls).not.toContain(`write ${STAMP_PATH}`);
+    expect(fake.headers[0]).toContain('build c0ffee123456 ');
+  });
+
+  it('prebuilt_copy_without_the_build_asks_for_a_new_download', async () => {
+    const fake = fakeRunner({ files: { [PREBUILT_PATH]: 'c0ffee1234567890\n' } });
+    fake.files.delete('apps/server/dist/main.js');
+    expect(await runStart(fake.runner, options(), signal())).toBe(1);
+    expect(fake.lines.at(-1)).toBe(INCOMPLETE_COPY);
+    expect(fake.calls.some(call => call.startsWith('run ') || call.startsWith('start '))).toBe(false);
   });
 
   it('runs_the_steps_in_order_and_prints_the_ready_block', async () => {

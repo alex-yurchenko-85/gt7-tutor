@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { needsBuild, STAMP_PATH } from './build-stamp.ts';
+import { needsBuild, PREBUILT_PATH, STAMP_PATH } from './build-stamp.ts';
 import { DATABASE_FILE_NAME, databaseFiles, DEFAULT_PORT, DEMO_DIR } from './database.ts';
 import { changelogVersion, KEEP_LOGS, lastLines, LOG_DIR, logFileName, logHeader, logsToRemove } from './logs.ts';
 import type { StartOptions } from './options.ts';
@@ -34,6 +34,7 @@ export type StartRunner = {
   pnpm: { command: string; prefix: string[] };
 };
 
+export const INCOMPLETE_COPY = 'This copy of GT7 Tutor is incomplete. Download it again: https://github.com/alex-yurchenko-85/gt7-tutor/releases/latest';
 export const RESET_QUESTION = 'Type yes to remove all GT7 Tutor data: ';
 export const STOPPED = 'Stopped.';
 export const ABORTED_EXIT = 130;
@@ -92,15 +93,24 @@ async function startFlow(runner: StartRunner, options: StartOptions, signal: Abo
 
   if (!runner.exists('.env')) runner.copy('.env.example', '.env');
 
-  const hash = runner.inputHash();
-  const built = { stamp: runner.readText(STAMP_PATH), hash, serverBuilt: runner.exists('apps/server/dist/main.js'), webBuilt: runner.exists('apps/web/dist/index.html') };
-  if (needsBuild(built)) {
-    runner.print('Preparing GT7 Tutor (first start or new version), this takes a few minutes');
-    const { command, prefix } = runner.pnpm;
-    for (const args of [['install', '--frozen-lockfile'], ['build']]) {
-      if ((await step(runner.run(command, [...prefix, ...args]))) !== 0) halt(1, 'GT7 Tutor could not be prepared. Read the messages above.');
+  const serverBuilt = runner.exists('apps/server/dist/main.js');
+  const webBuilt = runner.exists('apps/web/dist/index.html');
+  const prebuilt = runner.readText(PREBUILT_PATH);
+  let buildHash: string;
+  if (prebuilt !== null) {
+    if (!serverBuilt || !webBuilt) halt(1, INCOMPLETE_COPY);
+    buildHash = prebuilt.trim();
+  } else {
+    const hash = runner.inputHash();
+    buildHash = hash;
+    if (needsBuild({ stamp: runner.readText(STAMP_PATH), hash, serverBuilt, webBuilt })) {
+      runner.print('Preparing GT7 Tutor (first start or new version), this takes a few minutes');
+      const { command, prefix } = runner.pnpm;
+      for (const args of [['install', '--frozen-lockfile'], ['build']]) {
+        if ((await step(runner.run(command, [...prefix, ...args]))) !== 0) halt(1, 'GT7 Tutor could not be prepared. Read the messages above.');
+      }
+      runner.writeText(STAMP_PATH, hash);
     }
-    runner.writeText(STAMP_PATH, hash);
   }
 
   const envText = runner.readText('.env');
@@ -124,7 +134,7 @@ async function startFlow(runner: StartRunner, options: StartOptions, signal: Abo
   for (const old of logsToRemove(runner.listDir(LOG_DIR), KEEP_LOGS - 1)) runner.remove(`${LOG_DIR}/${old}`);
   const start = runner.now();
   const logPath = `${LOG_DIR}/${logFileName(start, demo)}`;
-  const header = logHeader({ start, version: changelogVersion(runner.readText('CHANGELOG.md')), buildHash: hash, node: runner.system.node, platform: runner.system.platform });
+  const header = logHeader({ start, version: changelogVersion(runner.readText('CHANGELOG.md')), buildHash, node: runner.system.node, platform: runner.system.platform });
   const env: Record<string, string> = demo
     ? {
         DEMO_MODE: '1',

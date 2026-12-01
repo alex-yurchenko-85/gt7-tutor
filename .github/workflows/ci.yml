@@ -102,9 +102,31 @@ jobs:
           ! grep -q "Preparing GT7 Tutor" second.out
       - run: sh start.sh --demo --check
 
+  release-archive-check:
+    name: Release archive check, Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm release:pack ci
+      - name: The unpacked archive starts without pnpm
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/unpacked"
+          ln -s "$(command -v node)" "$RUNNER_TEMP/bin/node"
+          unzip -q release/gt7-tutor-ci.zip -d "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked/gt7-tutor-ci"
+          env -i HOME="$HOME" PATH="$RUNNER_TEMP/bin:/usr/bin:/bin" sh -c '! command -v pnpm && ./start.sh --check && ./start.sh --demo --check'
+
   release:
     name: Release
-    needs: [linux, start-script-lint, start-script-check]
+    needs: [linux, start-script-lint, start-script-check, release-archive-check]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -125,3 +147,16 @@ jobs:
       - run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # semantic-release leaves the release commit with the new CHANGELOG.md checked out and tags it.
+      - name: Find the new release
+        id: tag
+        run: echo "tag=$(git tag --points-at HEAD 'v*' | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Attach the archive to the release
+        if: steps.tag.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          pnpm build
+          pnpm release:pack "$TAG"
+          gh release upload "$TAG" "release/gt7-tutor-$TAG.zip"

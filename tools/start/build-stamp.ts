@@ -3,6 +3,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const STAMP_PATH = 'data/.build-stamp';
+// The release archive has this file with the commit of the release. The archive is built already and has no sources,
+// so the start script never builds it.
+export const PREBUILT_PATH = '.prebuilt';
 
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist']);
 const WALKED_FOLDERS = ['apps', 'packages', 'content'];
