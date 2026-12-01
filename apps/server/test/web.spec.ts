@@ -2,12 +2,11 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import knex from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TELEMETRY_SOURCE_FACTORY } from '../src/captures/telemetry-source.factory.js';
 import { createTestApp } from './support/app.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { fixtureRows, ManualSource } from './support/live.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
 import { FixtureReplays } from './support/replay-sources.js';
@@ -47,7 +46,7 @@ describe('web interface and reception check', () => {
 
   async function start(env: Record<string, string> = {}) {
     replays = new FixtureReplays();
-    app = await createTestApp(database.url, {
+    app = await createTestApp(database.file, {
       env: { TELEMETRY_SOURCE: 'replay', WEB_DIR: webSource(), ...env },
       override: builder => builder.overrideProvider(TELEMETRY_SOURCE_FACTORY).useValue(replays.factory)
     });
@@ -64,8 +63,8 @@ describe('web interface and reception check', () => {
   afterEach(async () => {
     await app?.close();
     app = null;
-    const db = knex({ client: 'pg', connection: database.url });
-    await db.raw('truncate table users, sessions, settings cascade');
+    const db = connect(database.file);
+    await clearTables(db, 'users', 'settings');
     await db.destroy();
   });
 

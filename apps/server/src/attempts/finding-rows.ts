@@ -1,5 +1,6 @@
 import { COMPARISON_VERSION, type Finding, type FocusAttempt } from '@gt7/core';
 import type { Knex } from 'knex';
+import { insertRows } from '../storage/sqlite-client.js';
 
 export type FindingRow = {
   attempt_id: string;
@@ -31,15 +32,15 @@ export function findingRow(attemptId: string, referenceId: string, finding: Find
 
 export async function saveComparison(trx: Knex.Transaction, attemptId: string, referenceId: string, comparison: FocusAttempt): Promise<void> {
   const { findings, losses } = comparison;
-  const written = await trx.raw<{ rows: { inserted: boolean }[] }>(
-    `insert into attempt_comparisons (attempt_id, reference_id, version, turn_losses) values (?, ?, ?, ?::jsonb)
-     on conflict (attempt_id, reference_id) do update set version = excluded.version, turn_losses = excluded.turn_losses
-     where attempt_comparisons.version < excluded.version
-     returning (xmax = 0) as inserted`,
-    [attemptId, referenceId, COMPARISON_VERSION, JSON.stringify(losses)]
-  );
-  const [row] = written.rows;
-  if (!row) return;
-  if (!row.inserted) await trx('attempt_findings').where({ attempt_id: attemptId, reference_id: referenceId }).delete();
-  if (findings.length > 0) await trx('attempt_findings').insert(findings.map(finding => findingRow(attemptId, referenceId, finding)));
+  const key = { attempt_id: attemptId, reference_id: referenceId };
+  const stored = await trx('attempt_comparisons').where(key).first<{ version: number } | undefined>('version');
+  if (stored && stored.version >= COMPARISON_VERSION) return;
+  const values = { version: COMPARISON_VERSION, turn_losses: losses };
+  if (stored) {
+    await trx('attempt_comparisons').where(key).update(values);
+    await trx('attempt_findings').where(key).delete();
+  } else {
+    await trx('attempt_comparisons').insert({ ...key, ...values });
+  }
+  await insertRows(trx, 'attempt_findings', findings.map(finding => findingRow(attemptId, referenceId, finding)));
 }

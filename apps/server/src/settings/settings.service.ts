@@ -21,7 +21,7 @@ export class SettingsService {
 
   async set(key: SettingKey, value: string, trx: Knex | Knex.Transaction = this.db): Promise<void> {
     await trx('settings')
-      .insert({ key, value: JSON.stringify(value), updated_at: trx.fn.now() })
+      .insert({ key, value: JSON.stringify(value), updated_at: new Date() })
       .onConflict('key')
       .merge(['value', 'updated_at']);
   }
@@ -29,7 +29,7 @@ export class SettingsService {
   async setGameVersion(version: string): Promise<void> {
     await this.db.transaction(async trx => {
       await this.set('gameVersion', version, trx);
-      await trx('references').whereRaw('game_version is distinct from ?', [version]).update({ needs_check: true });
+      await trx('references').whereRaw('game_version is not ?', [version]).update({ needs_check: true });
     });
   }
 }

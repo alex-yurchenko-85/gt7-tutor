@@ -41,22 +41,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: gt7
-          POSTGRES_PASSWORD: gt7
-          POSTGRES_DB: gt7_tutor
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U gt7 -d gt7_tutor"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -68,7 +52,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test:coverage
-      - run: pnpm db:migrate
       - run: pnpm --filter @gt7/server run test:integration --coverage
       - name: Upload unit test coverage
         if: ${{ !cancelled() }}

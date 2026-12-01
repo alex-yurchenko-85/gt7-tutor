@@ -10,8 +10,8 @@ export type TestAppOptions = {
   override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
 };
 
-export async function createTestApp(databaseUrl: string, options: TestAppOptions = {}): Promise<INestApplication> {
-  const config = parseAppConfig({ DATABASE_URL: databaseUrl, DATA_DIR: testTempDir('gt7-server-'), ...options.env });
+export async function createTestApp(databaseFile: string, options: TestAppOptions = {}): Promise<INestApplication> {
+  const config = parseAppConfig({ DATABASE_FILE: databaseFile, DATA_DIR: testTempDir('gt7-server-'), ...options.env });
   const builder = Test.createTestingModule({ imports: [AppModule.register(config)] });
   const moduleRef = await (options.override ? options.override(builder) : builder).compile();
   const app = moduleRef.createNestApplication();

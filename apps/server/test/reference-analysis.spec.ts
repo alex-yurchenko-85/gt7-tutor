@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readSamples } from '@gt7/capture';
@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG, analyseReference } from '@gt7/core';
 import type { ReferenceRow } from '../src/ownership/owned.js';
 import { ReferencesService } from '../src/references/references.service.js';
 import { DEMONSTRATION, TestApi, createReplayApp } from './support/api.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import type { FixtureReplays } from './support/replay-sources.js';
 import { fixturePath } from '../../../tools/testing/fixture-path.js';
 import { firstProfile } from './support/session.js';
@@ -39,7 +39,7 @@ describe('reference analysis cache', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -48,8 +48,8 @@ describe('reference analysis cache', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
-    ({ app, replays } = await createReplayApp(database.url));
+    await clearTables(db, 'users', 'settings');
+    ({ app, replays } = await createReplayApp(database.file));
     cookie = await firstProfile(app);
     exerciseId = await api.exercise();
     captureId = await api.capture(exerciseId, 'demo-a');

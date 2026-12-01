@@ -71,21 +71,13 @@ For developers, [docs/protocol.md](docs/protocol.md#game-timer) gives the detail
 ## What you need
 
 - A computer with macOS or Linux. Windows is not supported.
-- Docker Desktop (or Docker Engine on Linux), which runs the database.
 - Node.js 26 or later. Install it with the installer from <https://nodejs.org/en/download>.
 - A current browser on that computer or on a phone on the same home network.
 - For training: a PS5 with Gran Turismo 7 on the same home network. The demo needs no PS5.
 
-## Install Docker
-
-Install Docker before you run `./start.sh`. The start script does not install it.
-
-- macOS: install [Docker Desktop](https://www.docker.com/products/docker-desktop/). Open it once and wait until it shows that it is running.
-- Linux: install [Docker Desktop](https://www.docker.com/products/docker-desktop/) or [Docker Engine](https://docs.docker.com/engine/install/). Make sure that your user can run `docker info` without an error.
-
 ## Quick setup (macOS and Linux)
 
-1. Install Docker Desktop (see [Install Docker](#install-docker)) and [Node.js 26 or later](https://nodejs.org/en/download) with their installers.
+1. Install [Node.js 26 or later](https://nodejs.org/en/download) with its installer.
 2. Download GT7 Tutor. On the GitHub page of the project, select **Code**, then **Download ZIP**, and unpack the file. If you use Git, clone the repository instead.
 3. Start GT7 Tutor in a terminal:
    - On macOS, open **Terminal** from Applications → Utilities.
@@ -96,13 +88,14 @@ Install Docker before you run `./start.sh`. The start script does not install it
      ./start.sh
      ```
 
-The script checks Node.js and Docker.
-If one of them is missing or Docker is not running, the script stops and tells you what to do.
+The script checks Node.js.
+If Node.js is missing or too old, the script stops and tells you what to do.
 The script does not install programs on your computer.
 It copies `.env.example` to `.env` if `.env` does not exist. It never changes an existing `.env`.
 
 The first start installs the packages and builds GT7 Tutor. This takes a few minutes.
-Then the script starts the database, prepares it and starts GT7 Tutor.
+Then the script starts GT7 Tutor.
+GT7 Tutor keeps its data in one file, `data/gt7-tutor.sqlite`. The first start makes this file.
 When GT7 Tutor is ready, the script shows the addresses, for example:
 
 ```text
@@ -126,15 +119,13 @@ Run `./start.sh` for each start. After an update, the script prepares GT7 Tutor 
 
 Use this path when you want to do each step yourself.
 
-1. Install Docker (see above), [Node.js 26 or later](https://nodejs.org/en/download) and [pnpm](https://pnpm.io/installation).
+1. Install [Node.js 26 or later](https://nodejs.org/en/download) and [pnpm](https://pnpm.io/installation).
 2. Open a terminal in the GT7 Tutor folder.
 3. Run these commands one by one:
 
    ```sh
    cp .env.example .env
    pnpm install
-   docker compose up -d --wait postgres
-   pnpm db:migrate
    pnpm build
    pnpm start
    ```
@@ -165,7 +156,7 @@ Select **Drive**, then **Play a demo attempt**. A recorded attempt replays in re
 To hear the voice, select **Use this device for voice** first.
 The [user guide](docs/user-guide/README.md#try-the-demo) shows the demo step by step.
 
-The demo uses its own database and the folder `.demo/`.
+The demo keeps its database and its files in the folder `.demo/`.
 It never changes your own profiles and attempts.
 The log of each demo start is in `data/logs/`. Its name ends with `-demo.log`.
 Press Ctrl+C to stop the demo.
@@ -202,9 +193,38 @@ Until GT7 Tutor has a fix, turn off auto-lock on the iPhone for the whole sessio
 ## Stop and start again
 
 - Press Ctrl+C in the terminal to stop GT7 Tutor or the demo.
-- The database keeps running in Docker. It starts again with Docker.
 - To start GT7 Tutor again, open a terminal in its folder and run `./start.sh`.
-- To stop the database too, run `docker compose stop`.
+
+## Move your data to another computer
+
+All your data is in the folder `data/`:
+
+- `data/gt7-tutor.sqlite` is the database with the profiles, exercises, references, attempts and races.
+- `data/raw/` has the raw captures. The database uses them for each review.
+
+To move GT7 Tutor to another computer:
+
+1. Stop GT7 Tutor on the old computer.
+2. Copy the folder `data/` into the GT7 Tutor folder on the new computer.
+3. Run `./start.sh` on the new computer.
+
+Copy the full folder. A database without its raw captures cannot show the reviews.
+
+## Move the data of GT7 Tutor 1.x
+
+GT7 Tutor 1.x kept its data in PostgreSQL in Docker. GT7 Tutor 2 keeps it in `data/gt7-tutor.sqlite` and does not use Docker.
+When `.env` still has a PostgreSQL `DATABASE_URL`, `./start.sh` tells you to copy the data.
+Do these steps on the computer that has the data of version 1.x:
+
+1. Start Docker.
+2. Open a terminal in the GT7 Tutor folder and run `pnpm db:import-postgres`.
+   The command starts the PostgreSQL container and copies all tables into `data/gt7-tutor.sqlite`.
+   It does not change the PostgreSQL database. The raw captures in `data/raw/` stay where they are.
+3. Remove the line `DATABASE_URL` from `.env`.
+4. Run `./start.sh` and check your profiles and attempts.
+5. Run `docker compose down` to stop PostgreSQL. The Docker volume keeps the old data until you remove it.
+
+The command stops when `data/gt7-tutor.sqlite` already has profiles. Run `pnpm db:reset` first to import into an empty database.
 
 ## Common problems
 
@@ -214,11 +234,10 @@ Read the log before you attach it. It can contain addresses on your home network
 
 | Problem | What to do |
 | --- | --- |
-| `Install Docker Desktop` | Install Docker (see [Install Docker](#install-docker)). Then run `./start.sh` again. |
-| `Docker is not running` | Start Docker Desktop (macOS) or the Docker service (Linux). Then run `./start.sh` again. |
 | `Install Node.js 26 or later` | Install Node.js from <https://nodejs.org/en/download>. Then run `./start.sh` again. |
 | `Port 3000 is in use` | Stop the other program that uses the port, or start with another port, for example `./start.sh --port 3002`. To change the port for every start, set `HTTP_PORT` in `.env`. |
-| `The database cannot be updated` | A database from an old development version cannot be migrated. Run `./start.sh --reset`. The script asks you to type `yes`. This removes all GT7 Tutor data. For the demo, run `./start.sh --demo --reset`. The demo reset asks no question. |
+| `The database ... cannot be updated` in the log | A database from an old development version cannot be migrated. Run `./start.sh --reset`. The script asks you to type `yes`. This removes all GT7 Tutor data. For the demo, run `./start.sh --demo --reset`. The demo reset asks no question. |
+| `The data of the earlier version is still in PostgreSQL` | Copy the data (see [Move the data of GT7 Tutor 1.x](#move-the-data-of-gt7-tutor-1x)). |
 | `GT7 Tutor did not start` | Read the last lines of the log that the script shows. |
 | The phone cannot open the address | Check that the phone is on the same network as the computer, not on mobile data. Check the computer firewall. |
 | No sound on the phone | Tap **Use this device for voice** (in **Setup** → **Voice** or on the Drive screen). On an iPhone after a screen lock, reload the page first. Turn off silent mode. Keep the screen on. |
@@ -239,7 +258,7 @@ The [user guide](docs/user-guide/README.md#common-problems) covers problems insi
 ```sh
 pnpm typecheck
 pnpm test                  # unit and interface tests, no database
-pnpm test:integration      # server tests against PostgreSQL
+pnpm test:integration      # server tests, each with its own SQLite file
 pnpm test:coverage         # unit tests with a coverage report in coverage/
 pnpm capture --ip <PS5 address> --seconds 60 --purpose demo
 pnpm replay --file <raw capture .ndjson>
@@ -251,8 +270,9 @@ pnpm locale:check <language code>   # checks a language pack in packages/contrac
 ```
 
 Always pass `--ip` with the current console address.
-`pnpm race:import` copies a raw capture into `DATA_DIR/raw/`. It stores the first race of that capture in the database for the profile. The source file does not change. The command uses `DATABASE_URL` and `DATA_DIR` of the server.
-`pnpm db:reset` drops the database of `DATABASE_URL` (by default `gt7_tutor`), creates it again and migrates it. It deletes all data of that database. Use it only for a broken development database.
+`pnpm race:import` copies a raw capture into `DATA_DIR/raw/`. It stores the first race of that capture in the database for the profile. The source file does not change. The command uses `DATA_DIR` and `DATABASE_FILE` of the server.
+`pnpm db:reset` removes the database file (by default `data/gt7-tutor.sqlite`). The server makes a new database at its next start. The command removes all data of that database. Use it only for a broken development database.
+The server updates the schema of the database file at each start. The migrations are in `apps/server/db/migrations/`.
 `pnpm test:integration` checks that UDP port 33740 is free. Stop a recording or a training of a running server before you start it.
 
 ## Data terms

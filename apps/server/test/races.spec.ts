@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReplaySource, readRaw } from '@gt7/capture';
 import type { LiveState, Sample } from '@gt7/contracts';
@@ -12,7 +12,8 @@ import { importRaceFile } from '../src/races/race-import.app.js';
 import { RaceImport } from '../src/races/race-import.service.js';
 import { RACE_SHUTDOWN_WAIT_MS } from '../src/races/race-recorder.service.js';
 import { TestApi, createReplayApp } from './support/api.js';
-import { createDisposableDatabase, createMigratedDatabase, migrationConfig, type DisposableDatabase } from './support/database.js';
+import { SQLITE_CONSTRAINT_CHECK } from '../src/storage/sqlite-errors.js';
+import { clearTables, connect, createDisposableDatabase, createMigratedDatabase, migrationConfig, type DisposableDatabase } from './support/database.js';
 import { ManualSource, TestClock, fixtureRows, listen, openLive, type LiveConnection } from './support/live.js';
 import { raceRows, writeRaceRaw } from './support/race-raw.js';
 import type { FixtureReplays } from './support/replay-sources.js';
@@ -76,7 +77,7 @@ describe('race recorder', () => {
     clock = new TestClock();
     clock.manual = 1000;
     samples = new GatedSampleCache();
-    ({ app, replays, dataDir } = await createReplayApp(database.url, {
+    ({ app, replays, dataDir } = await createReplayApp(database.file, {
       ...(dir ? { dataDir: dir } : {}),
       override: builder => builder.overrideProvider(MONO_CLOCK).useValue(clock).overrideProvider(SampleCache).useValue(samples)
     }));
@@ -148,7 +149,7 @@ describe('race recorder', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -157,7 +158,7 @@ describe('race recorder', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
+    await clearTables(db, 'users', 'settings');
     await start();
     cookie = await firstProfile(app);
   });
@@ -325,11 +326,11 @@ describe('race recorder', () => {
     const captureId = await recordWith(source);
     source.emit(raceRows(upTo(raceOf({ laps: THREE_LAPS, lapsInRace: 3 }), sample => sample.lap === 3)));
     await stateWhere(watcher, state => state.race?.lap === 3);
-    await db.raw('alter table races add constraint races_blocked_check check (false) not valid');
+    await db.raw("create trigger races_blocked before insert on races begin select raise(abort, 'blocked'); end");
     try {
       await http().post('/api/races/record/stop').set('Cookie', cookie).expect(500);
     } finally {
-      await db.raw('alter table races drop constraint races_blocked_check');
+      await db.raw('drop trigger races_blocked');
     }
     expect(await db('captures').where({ id: captureId }).first()).toMatchObject({ purpose: 'race', complete: true });
     expect(await stateWhere(watcher, state => state.mode === 'idle' && state.race?.phase === 'stopped')).toMatchObject({ lastRaceId: null, race: { savedRaceId: null } });
@@ -370,7 +371,7 @@ describe('race recorder', () => {
     expect(await stop()).toBeNull();
     expect(await db('captures').where({ id: captureId }).first()).toBeUndefined();
     expect(existsSync(path)).toBe(false);
-    expect(await db('races').count('* as count')).toEqual([{ count: '0' }]);
+    expect(await db('races').count('* as count')).toEqual([{ count: 0 }]);
     const state = await stateWhere(watcher, state => state.race?.phase === 'stopped');
     expect(state).toMatchObject({ mode: 'idle', lastRaceId: null, race: { savedRaceId: null } });
   });
@@ -518,7 +519,7 @@ describe('race recorder', () => {
     await closeApp();
     expect(await db('captures').where({ id: captureId }).first()).toBeUndefined();
     expect(existsSync(path)).toBe(false);
-    expect(await db('races').count('* as count')).toEqual([{ count: '0' }]);
+    expect(await db('races').count('* as count')).toEqual([{ count: 0 }]);
   });
 
   it('stops without the race when the save takes longer than the wait of the shutdown', async () => {
@@ -526,7 +527,7 @@ describe('race recorder', () => {
     clock = new TestClock();
     clock.manual = 1000;
     samples = new GatedSampleCache();
-    ({ app, replays, dataDir } = await createReplayApp(database.url, {
+    ({ app, replays, dataDir } = await createReplayApp(database.file, {
       override: builder =>
         builder.overrideProvider(MONO_CLOCK).useValue(clock).overrideProvider(SampleCache).useValue(samples).overrideProvider(RACE_SHUTDOWN_WAIT_MS).useValue(100)
     }));
@@ -544,7 +545,7 @@ describe('race recorder', () => {
       expect(Date.now() - started).toBeLessThan(5000);
       expect(samples.waiting).toBe(true);
       expect(await db('captures').where({ id: captureId }).first()).toMatchObject({ complete: false, error_reason: 'interrupted' });
-      expect(await db('races').count('* as count')).toEqual([{ count: '0' }]);
+      expect(await db('races').count('* as count')).toEqual([{ count: 0 }]);
     } finally {
       samples.open();
     }
@@ -682,13 +683,13 @@ describe('race recorder', () => {
     const second = await recordRace(watcher, raceOf({ laps: THREE_LAPS, lapsInRace: 3 }));
     const captureId = (await db('races').where({ id: second }).first()).capture_id as string;
     await http().post('/api/races/delete').set('Cookie', cookie).send({ ids: [first, crypto.randomUUID()] }).expect(404);
-    expect(await db('races').count('* as count')).toEqual([{ count: '2' }]);
+    expect(await db('races').count('* as count')).toEqual([{ count: 2 }]);
     const from = watcher.of('state').length;
     const deleted = await http().post('/api/races/delete').set('Cookie', cookie).send({ ids: [second, first, second] }).expect(200);
     expect(deleted.body).toEqual({ deleted: 2 });
-    expect(await db('races').count('* as count')).toEqual([{ count: '0' }]);
-    expect(await db('race_laps').count('* as count')).toEqual([{ count: '0' }]);
-    expect(await db('race_events').count('* as count')).toEqual([{ count: '0' }]);
+    expect(await db('races').count('* as count')).toEqual([{ count: 0 }]);
+    expect(await db('race_laps').count('* as count')).toEqual([{ count: 0 }]);
+    expect(await db('race_events').count('* as count')).toEqual([{ count: 0 }]);
     expect(existsSync(join(dataDir, (await db('captures').where({ id: captureId }).first()).raw_path as string))).toBe(true);
     expect(await stateAfter(watcher, from, state => state.race === null)).toMatchObject({ mode: 'idle', lastRaceId: null });
     await http().post('/api/races/delete').set('Cookie', cookie).send({ ids: [] }).expect(400);
@@ -1001,7 +1002,7 @@ describe('race recorder', () => {
       chmodSync(directory, 0o700);
     }
     expect(rawFiles()).toEqual([]);
-    expect(await db('captures').count('* as count')).toEqual([{ count: '0' }]);
+    expect(await db('captures').count('* as count')).toEqual([{ count: 0 }]);
   });
 
   it('leaves no file and no row when the import fails', async () => {
@@ -1016,27 +1017,27 @@ describe('race recorder', () => {
     writeFileSync(broken, lines.join('\n'));
     await expect(importer.importFile('Driver', broken)).rejects.toThrow(/Invalid raw row/);
     expect(rawFiles()).toEqual([]);
-    expect(await db('captures').count('* as count')).toEqual([{ count: '0' }]);
-    expect(await db('races').count('* as count')).toEqual([{ count: '0' }]);
+    expect(await db('captures').count('* as count')).toEqual([{ count: 0 }]);
+    expect(await db('races').count('* as count')).toEqual([{ count: 0 }]);
   });
 
   it('imports through an application context that leaves the open capture of a running server alone', async () => {
     const userId = (await db('users').where({ name: 'Driver' }).first()).id as string;
     const [open] = await db('captures').insert({ user_id: userId, purpose: 'race', raw_path: 'raw/running.ndjson', started_at: new Date() }).returning('id');
-    const result = await importRaceFile({ DATABASE_URL: database.url, DATA_DIR: dataDir }, 'Driver', sourceFile(raceOf({ laps: THREE_LAPS, lapsInRace: 3 })));
+    const result = await importRaceFile({ DATABASE_FILE: database.file, DATA_DIR: dataDir }, 'Driver', sourceFile(raceOf({ laps: THREE_LAPS, lapsInRace: 3 })));
     expect(result).toMatchObject({ trackName: null, candidates: [], laps: [{ number: 1, timeMs: 60000 }, { number: 2, timeMs: 58000 }, { number: 3, timeMs: 59000 }], bestLap: 2, bestLapMs: 58000 });
     expect(await db('races').where({ id: result.raceId }).first()).toBeDefined();
     expect(await db('captures').where({ id: open.id }).first()).toMatchObject({ ended_at: null, error_reason: null });
-    await expect(importRaceFile({ DATABASE_URL: database.url, DATA_DIR: dataDir }, 'Nobody', sourceFile(raceOf({ laps: THREE_LAPS, lapsInRace: 3 })))).rejects.toThrow('No profile is named Nobody.');
+    await expect(importRaceFile({ DATABASE_FILE: database.file, DATA_DIR: dataDir }, 'Nobody', sourceFile(raceOf({ laps: THREE_LAPS, lapsInRace: 3 })))).rejects.toThrow('No profile is named Nobody.');
   });
 
   it('migrates down and up', async () => {
-    const disposable = await createDisposableDatabase();
-    const migrated = knex({ client: 'pg', connection: disposable.url });
+    const disposable = createDisposableDatabase();
+    const migrated = connect(disposable.file);
     try {
       await migrated.migrate.latest(migrationConfig());
       const [user] = await migrated('users').insert({ name: 'racer', password_hash: 'x' }).returning('id');
-      const capture = (purpose: string) => migrated('captures').insert({ user_id: user.id, purpose, raw_path: `raw/${purpose}.ndjson`, started_at: migrated.fn.now() }).returning('id');
+      const capture = (purpose: string) => migrated('captures').insert({ user_id: user.id, purpose, raw_path: `raw/${purpose}.ndjson`, started_at: new Date() }).returning('id');
       const [race] = await capture('race');
       await capture('player');
       const [stored] = await migrated('races')
@@ -1059,18 +1060,18 @@ describe('race recorder', () => {
           position_steps: JSON.stringify([]),
           fuel_points: JSON.stringify([]),
           recurring: JSON.stringify([]),
-          started_at: migrated.fn.now()
+          started_at: new Date()
         })
         .returning('id');
       await migrated('race_laps').insert({ race_id: stored.id, number: 1, first_raw_index: 0, last_raw_index: 5, time_ms: 60000, position_start: 8, position_end: 8, top_speed_mps: 50, fuel_start: 100, fuel_end: 90, pit_in: false, pit_out: false });
-      await expect(migrated('race_events').insert({ race_id: stored.id, kind: 'pause', lap: 1, x: 0, z: 0, duration_ms: 1, first_raw_index: 0, last_raw_index: 0 })).rejects.toMatchObject({ code: '23514' });
-      while (await migrated.schema.hasTable('races')) await migrated.migrate.down(migrationConfig());
-      expect((await migrated('captures').select('purpose')).map(row => row.purpose)).toEqual(['player']);
-      await expect(capture('race')).rejects.toMatchObject({ code: '23514' });
+      await expect(migrated('race_events').insert({ race_id: stored.id, kind: 'pause', lap: 1, x: 0, z: 0, duration_ms: 1, first_raw_index: 0, last_raw_index: 0 })).rejects.toMatchObject({ errcode: SQLITE_CONSTRAINT_CHECK });
+      await expect(capture('lap')).rejects.toMatchObject({ errcode: SQLITE_CONSTRAINT_CHECK });
+      await migrated.migrate.down(migrationConfig());
       expect(await migrated.schema.hasTable('races')).toBe(false);
       await migrated.migrate.latest(migrationConfig());
       expect(await migrated.schema.hasTable('race_events')).toBe(true);
-      await capture('race');
+      const [again] = await migrated('users').insert({ name: 'racer', password_hash: 'x' }).returning('id');
+      expect(again.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     } finally {
       await migrated.destroy();
       await disposable.drop();

@@ -2,6 +2,7 @@ import { buildReview, findDifferences, reviewLosses, type CoreConfig, type Focus
 import type { Knex } from 'knex';
 import { saveComparison } from '../attempts/finding-rows.js';
 import type { AttemptRecord, CueRecord, TrainingSnapshot } from './training-session.js';
+import { insertRows } from '../storage/sqlite-client.js';
 
 export type StoredAttempt = { id: string; storedOutcomes: Map<CueRecord, string> };
 
@@ -51,7 +52,7 @@ export async function storeAttempt(
       .returning<{ id: string }[]>('id');
     const attemptId = row!.id;
     await saveComparison(trx, attemptId, snapshot.referenceId, comparison);
-    if (record.cues.length > 0) await trx('cue_events').insert(record.cues.map(cue => cueRow(attemptId, cue)));
+    await insertRows(trx, 'cue_events', record.cues.map(cue => cueRow(attemptId, cue)));
     return attemptId;
   });
   return { id, storedOutcomes };

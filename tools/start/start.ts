@@ -1,15 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { buildInputs, inputHash } from './build-stamp.ts';
-import { adminUrl, configuredDatabaseUrl, withDatabaseName } from './database.ts';
+import { configuredDatabaseFile } from './database.ts';
 import { ABORTED_EXIT, runStart, type ServerHandle, type StartRunner } from './flow.ts';
 import { parseStartOptions, type StartOptions } from './options.ts';
+import { portFree } from './port.ts';
 import { lanAddresses, pnpmCommand } from './ready.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -57,14 +57,6 @@ function listDir(path: string): string[] {
   } catch {
     return [];
   }
-}
-
-function portFree(port: number): Promise<boolean> {
-  return new Promise(done => {
-    const server = createServer();
-    server.once('error', () => done(false));
-    server.listen({ port, host: '0.0.0.0', exclusive: true }, () => server.close(() => done(true)));
-  });
 }
 
 async function ask(question: string, onSignal: () => void, signal: AbortSignal): Promise<string> {
@@ -141,17 +133,13 @@ async function waitUntilReady(port: number, server: ServerHandle, demo: boolean)
   throw new Error(`The server was not ready after ${READY_TIMEOUT_MS / 1000} s.`);
 }
 
-function databaseActions(): Promise<typeof import('./database-actions.ts')> {
-  return import('./database-actions.ts');
-}
-
 async function createRunner(onSignal: () => void, signal: AbortSignal): Promise<StartRunner> {
-  const databaseUrl = configuredDatabaseUrl(process.env, readText('.env'));
+  const databaseFile = configuredDatabaseFile(process.env, readText('.env'));
   const packageJson = JSON.parse(readText('package.json') ?? '{}') as { packageManager?: string };
   const pnpmOnPath = (await run('pnpm', ['--version'], { quiet: true })) === 0;
   return {
     repoRoot,
-    databaseUrl,
+    databaseFile,
     system: { node: process.version, platform: `${process.platform} ${process.arch}` },
     print: line => console.log(line),
     ask: question => ask(question, onSignal, signal),
@@ -163,12 +151,7 @@ async function createRunner(onSignal: () => void, signal: AbortSignal): Promise<
     listDir,
     remove: path => rmSync(at(path), { recursive: true, force: true }),
     portFree,
-    database: {
-      create: async name => (await databaseActions()).createDatabase(adminUrl(databaseUrl), name),
-      drop: async name => (await databaseActions()).dropDatabase(adminUrl(databaseUrl), name),
-      migrate: async name => (await databaseActions()).migrate(withDatabaseName(databaseUrl, name), join(repoRoot, 'apps/server/db/migrations'))
-    },
-    demoFilesPresent: async () => (await databaseActions()).demoFilesPresent(databaseUrl, repoRoot),
+    demoFilesPresent: async () => (await import('./database-actions.ts')).demoFilesPresent(repoRoot),
     inputHash: () => inputHash(repoRoot, buildInputs(repoRoot)),
     startServer,
     waitUntilReady,

@@ -282,11 +282,11 @@ export class RacesService {
     const ids = rows.map(row => row.id);
     const counts = new Map<string, Counts>(ids.map(id => [id, { laps: 0, pitStops: 0, offTrack: 0 }]));
     const [laps, events] = await Promise.all([
-      this.db('race_laps').whereIn('race_id', ids).groupBy('race_id').select<{ race_id: string; count: number }[]>('race_id', this.db.raw('count(*)::int as count')),
+      this.db('race_laps').whereIn('race_id', ids).groupBy('race_id').select<{ race_id: string; count: number }[]>('race_id', this.db.raw('count(*) as count')),
       this.db('race_events')
         .whereIn('race_id', ids)
         .groupBy('race_id', 'kind')
-        .select<{ race_id: string; kind: EventRow['kind']; count: number }[]>('race_id', 'kind', this.db.raw('count(*)::int as count'))
+        .select<{ race_id: string; kind: EventRow['kind']; count: number }[]>('race_id', 'kind', this.db.raw('count(*) as count'))
     ]);
     for (const row of laps) counts.get(row.race_id)!.laps = row.count;
     for (const row of events) counts.get(row.race_id)![row.kind === 'pit-stop' ? 'pitStops' : 'offTrack'] = row.count;

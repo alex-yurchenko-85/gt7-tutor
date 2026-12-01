@@ -7,17 +7,12 @@ import { hashPassword, verifyPassword } from './password.js';
 import { SESSION_LIFETIME_MS } from './session-cookie.js';
 import { SignInLimiter } from './sign-in-limiter.js';
 import { httpError } from '../http-errors.js';
+import { isUniqueViolation } from '../storage/sqlite-errors.js';
 
 export type IssuedSession = { user: ProfileUser; token: string };
 
-const UNIQUE_VIOLATION = '23505';
-
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === UNIQUE_VIOLATION;
 }
 
 @Injectable()
@@ -42,7 +37,6 @@ export class AuthService {
   async createFirstProfile(credentials: ProfileCredentials): Promise<IssuedSession> {
     const passwordHash = await hashPassword(credentials.password);
     const user = await this.db.transaction(async trx => {
-      await trx.raw('lock table users in share row exclusive mode');
       const existing = await trx('users').first('id');
       if (existing) throw httpError(409, 'profile-exists');
       const [created] = await trx('users').insert({ name: credentials.name, password_hash: passwordHash }).returning(['id', 'name']);
@@ -108,7 +102,7 @@ export class AuthService {
     const row = await this.db('sessions')
       .join('users', 'users.id', 'sessions.user_id')
       .where('sessions.token_hash', hashToken(token))
-      .where('sessions.expires_at', '>', this.db.fn.now())
+      .where('sessions.expires_at', '>', new Date())
       .first('users.id as id', 'users.name as name');
     return row ? { id: row.id, name: row.name } : null;
   }
@@ -130,7 +124,7 @@ export class AuthService {
 
   private async issueSession(userId: string): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    await this.db('sessions').where('expires_at', '<=', this.db.fn.now()).delete();
+    await this.db('sessions').where('expires_at', '<=', new Date()).delete();
     await this.db('sessions').insert({
       user_id: userId,
       token_hash: hashToken(token),

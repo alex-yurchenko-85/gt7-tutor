@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
@@ -10,8 +10,8 @@ const fixturesDir = fileURLToPath(new URL('../../../../fixtures', import.meta.ur
 const appConfigSchema = z.object({
   HTTP_HOST: z.string().min(1).default('0.0.0.0'),
   HTTP_PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-  DATABASE_URL: z.string({ error: 'DATABASE_URL is required' }).regex(/^postgres(ql)?:\/\//, 'DATABASE_URL must start with postgres://'),
   DATA_DIR: z.string().min(1).default('./data').transform(path => resolve(path)),
+  DATABASE_FILE: z.preprocess(value => (value === '' ? undefined : value), z.string().optional()),
   TELEMETRY_SOURCE: z.enum(['udp', 'replay']).default('udp'),
   DEV_REPLAY: z.enum(['0', '1']).default('0').transform(value => value === '1'),
   DEMO_MODE: z.enum(['0', '1']).default('0').transform(value => value === '1'),
@@ -23,7 +23,13 @@ const appConfigSchema = z.object({
 }).refine(config => !config.DEMO_MODE || config.TELEMETRY_SOURCE === 'replay', {
   message: 'DEMO_MODE=1 needs TELEMETRY_SOURCE=replay',
   path: ['DEMO_MODE']
-});
+}).transform(config => ({ ...config, DATABASE_FILE: databaseFile(config.DATA_DIR, config.DATABASE_FILE) }));
+
+export const DATABASE_FILE_NAME = 'gt7-tutor.sqlite';
+
+export function databaseFile(dataDir: string, configured?: string): string {
+  return configured === undefined ? join(dataDir, DATABASE_FILE_NAME) : resolve(configured);
+}
 
 export type AppConfig = z.infer<typeof appConfigSchema>;
 

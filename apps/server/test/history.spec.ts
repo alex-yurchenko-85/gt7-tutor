@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
-import knex, { type Knex } from 'knex';
+import type { Knex } from 'knex';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashToken } from '../src/auth/auth.service.js';
@@ -9,7 +9,7 @@ import { SampleCache } from '../src/captures/sample-cache.js';
 import { LiveHub, type LiveClient } from '../src/live/live-hub.service.js';
 import { RaceRecorder } from '../src/races/race-recorder.service.js';
 import { DEMONSTRATION, TestApi, createReplayApp, insertAttempt, insertRace, rawPathOf as rawPathIn } from './support/api.js';
-import { createMigratedDatabase, type DisposableDatabase } from './support/database.js';
+import { clearTables, connect, createMigratedDatabase, type DisposableDatabase } from './support/database.js';
 import { ManualSource } from './support/live.js';
 import { eventually } from '../../../tools/testing/eventually.js';
 import type { FixtureReplays } from './support/replay-sources.js';
@@ -61,7 +61,7 @@ describe('deleting attempts and history', () => {
 
   beforeAll(async () => {
     database = await createMigratedDatabase();
-    db = knex({ client: 'pg', connection: database.url });
+    db = connect(database.file);
   });
 
   afterAll(async () => {
@@ -70,8 +70,8 @@ describe('deleting attempts and history', () => {
   });
 
   beforeEach(async () => {
-    await db.raw('truncate table users, sessions, settings cascade');
-    ({ app, replays, dataDir } = await createReplayApp(database.url));
+    await clearTables(db, 'users', 'settings');
+    ({ app, replays, dataDir } = await createReplayApp(database.file));
     cookie = await firstProfile(app);
   });
 

@@ -213,7 +213,7 @@ export class LiveHub implements OnModuleDestroy {
     const keys = [...new Set(entries.map(entry => entry.client.sessionKey))];
     let rows: { token_hash: string }[];
     try {
-      rows = await this.db('sessions').whereRaw('token_hash = any(?)', [keys]).where('expires_at', '>', this.db.fn.now()).select('token_hash');
+      rows = await this.db('sessions').whereIn('token_hash', keys).where('expires_at', '>', new Date()).select('token_hash');
     } catch (error) {
       this.logger.warn(`Session check failed: ${error instanceof Error ? error.message : String(error)}`);
       return;

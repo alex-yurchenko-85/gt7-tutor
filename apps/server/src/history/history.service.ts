@@ -25,7 +25,7 @@ async function ownedAttemptCount(db: Knex, userId: string, ids: string[]): Promi
     .join('exercises as e', 'e.id', 'a.exercise_id')
     .whereIn('a.id', ids)
     .where('e.user_id', userId)
-    .first<{ count: number }>(db.raw('count(*)::int as count'));
+    .first<{ count: number }>(db.raw('count(*) as count'));
   return row.count;
 }
 
@@ -65,8 +65,9 @@ export class HistoryService {
           : [(await ownedExercise(trx, userId, request.exerciseId)).id];
       const attempts = await trx('attempts').whereIn('exercise_id', exerciseIds).del();
       const references = request.scope === 'everything' ? await trx('references').whereIn('exercise_id', exerciseIds).del() : 0;
-      const raceIds = request.scope === 'everything' ? await trx('races').where({ user_id: userId }).del().returning('id') : [];
-      return { attempts, references, raceIds: raceIds.map((row: { id: string }) => row.id) };
+      const raceIds = request.scope === 'everything' ? await trx('races').where({ user_id: userId }).pluck<string[]>('id') : [];
+      if (raceIds.length > 0) await trx('races').whereIn('id', raceIds).del();
+      return { attempts, references, raceIds };
     });
     this.races.forgetRaces(userId, counts.raceIds);
     return { attempts: counts.attempts, references: counts.references, races: counts.raceIds.length, cleanup: request.cleanup ? await this.storage.cleanup(userId) : null };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAMP_PATH } from './build-stamp.ts';
-import { runStart, type ServerHandle, type StartRunner } from './flow.ts';
+import { POSTGRES_HINT, runStart, type ServerHandle, type StartRunner } from './flow.ts';
 import type { StartOptions } from './options.ts';
 import { readyBlock } from './ready.ts';
 
@@ -9,9 +9,7 @@ const fakeQr = (text: string): string => `QR ${text}`;
 const START = new Date(2026, 10, 19, 12, 4, 31);
 const LOG_PATH = 'data/logs/2026-11-19_12-04-31.log';
 const DEMO_LOG_PATH = 'data/logs/2026-11-19_12-04-31-demo.log';
-const DATABASE_URL = 'postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor';
-const MIGRATION_MESSAGE = 'The database cannot be updated. A database made by an old development version cannot be migrated. ./start.sh --reset creates it again and removes all GT7 Tutor data.';
-const DEMO_MIGRATION_MESSAGE = 'The database cannot be updated. A database made by an old development version cannot be migrated. ./start.sh --demo --reset creates it again and removes all GT7 Tutor data.';
+const DATABASE_FILE = 'data/gt7-tutor.sqlite';
 
 type Fake = {
   runner: StartRunner;
@@ -32,8 +30,6 @@ type Overrides = {
   logs?: string[];
   ready?: 'ok' | 'fail';
   demoProfile?: { profileName: string; password: string } | null;
-  createFails?: boolean;
-  migrateFails?: boolean;
   demoFilesPresent?: boolean;
   pnpm?: { command: string; prefix: string[] };
   exitAfterReady?: number;
@@ -58,7 +54,7 @@ function fakeRunner(overrides: Overrides = {}): Fake {
   let finish: (code: number) => void = () => {};
   const runner: StartRunner = {
     repoRoot: '/repo',
-    databaseUrl: DATABASE_URL,
+    databaseFile: DATABASE_FILE,
     system: { node: 'v26.1.0', platform: 'darwin arm64' },
     pnpm: overrides.pnpm ?? { command: 'pnpm', prefix: [] },
     print: line => {
@@ -68,9 +64,9 @@ function fakeRunner(overrides: Overrides = {}): Fake {
       calls.push(`ask ${question}`);
       return overrides.answer ?? '';
     },
-    run: async (command, args, options) => {
+    run: async (command, args) => {
       const text = [command, ...args].join(' ');
-      calls.push(`run ${text}${options?.quiet ? ' (quiet)' : ''}`);
+      calls.push(`run ${text}`);
       overrides.onRun?.(command, args);
       return overrides.runCodes?.[text] ?? 0;
     },
@@ -94,20 +90,6 @@ function fakeRunner(overrides: Overrides = {}): Fake {
     portFree: async port => {
       calls.push(`port ${port}`);
       return overrides.portFree ?? true;
-    },
-    database: {
-      create: async name => {
-        calls.push(`create ${name}`);
-        if (overrides.createFails) throw new Error('create failed');
-        return true;
-      },
-      drop: async name => {
-        calls.push(`drop ${name}`);
-      },
-      migrate: async name => {
-        calls.push(`migrate ${name}`);
-        if (overrides.migrateFails) throw new Error('migration failed');
-      }
     },
     demoFilesPresent: async () => {
       calls.push('demo files');
@@ -182,13 +164,8 @@ describe('runStart', () => {
     const fake = fakeRunner();
     expect(await runStart(fake.runner, options(), signal())).toBe(0);
     expect(fake.calls).toEqual([
-      'run docker --version (quiet)',
-      'run docker info (quiet)',
       'hash',
-      'run docker compose up -d --wait postgres (quiet)',
       'port 3000',
-      'create gt7_tutor',
-      'migrate gt7_tutor',
       'list data/logs',
       `start ${LOG_PATH}`,
       'wait 3000 false',
@@ -196,13 +173,11 @@ describe('runStart', () => {
     ]);
     expect(fake.lines).toEqual([
       'GT7 Tutor',
-      '✓ Docker is running',
-      '✓ Database is ready',
       readyBlock({ port: 3000, lan: ['192.0.2.10'], logPath: LOG_PATH, demo: null, qr: fakeQr }),
       'Check passed.'
     ]);
     expect(fake.headers).toEqual([`GT7 Tutor 1.3.1 · build ${HASH.slice(0, 12)} · Node v26.1.0 · darwin arm64 · started ${START.toISOString()}`]);
-    expect(fake.envs).toEqual([{ HTTP_PORT: '3000', DATA_DIR: './data', DATABASE_URL, NO_COLOR: '1' }]);
+    expect(fake.envs).toEqual([{ HTTP_PORT: '3000', DATA_DIR: './data', DATABASE_FILE, NO_COLOR: '1' }]);
   });
 
   it('copies_the_env_example_when_the_env_file_is_missing', async () => {
@@ -218,34 +193,13 @@ describe('runStart', () => {
     expect(fake.calls.some(call => call.startsWith('copy'))).toBe(false);
   });
 
-  it('missing_docker_names_the_installer', async () => {
-    const fake = fakeRunner({ runCodes: { 'docker --version': 127 } });
-    expect(await runStart(fake.runner, options(), signal())).toBe(1);
-    expect(fake.lines).toEqual(['GT7 Tutor', 'Install Docker Desktop: https://docs.docker.com/get-docker/']);
-    expect(fake.calls).toEqual(['run docker --version (quiet)']);
-  });
-
-  it('stopped_docker_says_start_docker', async () => {
-    const fake = fakeRunner({ runCodes: { 'docker info': 1 } });
-    expect(await runStart(fake.runner, options(), signal())).toBe(1);
-    expect(fake.lines.at(-1)).toBe('Docker is not running. Start Docker Desktop (macOS) or the Docker service (Linux), then run ./start.sh again.');
-    expect(fake.lines).not.toContain('✓ Docker is running');
-  });
-
-  it('database_container_failure_says_start_docker_again', async () => {
-    const fake = fakeRunner({ runCodes: { 'docker compose up -d --wait postgres': 1 } });
-    expect(await runStart(fake.runner, options(), signal())).toBe(1);
-    expect(fake.lines.at(-1)).toBe('The database did not start. Start Docker again and run ./start.sh again.');
-    expect(fake.calls.some(call => call.startsWith('create'))).toBe(false);
-  });
-
   it('prepare_failure_stops_without_the_stamp', async () => {
     const fake = fakeRunner({ runCodes: { 'pnpm build': 1 } });
     fake.files.delete(STAMP_PATH);
     expect(await runStart(fake.runner, options(), signal())).toBe(1);
     expect(fake.lines.at(-1)).toBe('GT7 Tutor could not be prepared. Read the messages above.');
     expect(fake.files.has(STAMP_PATH)).toBe(false);
-    expect(fake.calls.some(call => call.includes('compose'))).toBe(false);
+    expect(fake.calls.some(call => call.startsWith('start'))).toBe(false);
   });
 
   it('install_failure_stops_before_the_build', async () => {
@@ -254,26 +208,6 @@ describe('runStart', () => {
     expect(await runStart(fake.runner, options(), signal())).toBe(1);
     expect(fake.lines.at(-1)).toBe('GT7 Tutor could not be prepared. Read the messages above.');
     expect(fake.calls).not.toContain('run pnpm build');
-  });
-
-  it('migration_failure_names_reset', async () => {
-    const fake = fakeRunner({ migrateFails: true });
-    expect(await runStart(fake.runner, options(), signal())).toBe(1);
-    expect(fake.lines.at(-1)).toBe(MIGRATION_MESSAGE);
-    expect(fake.lines).not.toContain('✓ Database is ready');
-  });
-
-  it('create_failure_names_reset', async () => {
-    const fake = fakeRunner({ createFails: true });
-    expect(await runStart(fake.runner, options(), signal())).toBe(1);
-    expect(fake.lines.at(-1)).toBe(MIGRATION_MESSAGE);
-    expect(fake.calls.some(call => call.startsWith('migrate'))).toBe(false);
-  });
-
-  it('demo_migration_failure_names_demo_reset', async () => {
-    const fake = fakeRunner({ migrateFails: true });
-    expect(await runStart(fake.runner, options({ demo: true }), signal())).toBe(1);
-    expect(fake.lines.at(-1)).toBe(DEMO_MIGRATION_MESSAGE);
   });
 
   it('port_in_use_stops_with_the_port_message', async () => {
@@ -310,15 +244,30 @@ describe('runStart', () => {
     expect(fake.lines).toEqual(['GT7 Tutor', 'Nothing was removed.']);
   });
 
-  it('reset_with_yes_drops_the_database', async () => {
+  it('reset_with_yes_removes_the_database_file', async () => {
     const fake = fakeRunner({ answer: ' yes\n' });
     expect(await runStart(fake.runner, options({ reset: true }), signal())).toBe(0);
-    const compose = fake.calls.indexOf('run docker compose up -d --wait postgres (quiet)');
-    const drop = fake.calls.indexOf('drop gt7_tutor');
-    expect(drop).toBeGreaterThan(compose);
-    expect(fake.calls.indexOf('create gt7_tutor')).toBeGreaterThan(drop);
+    const port = fake.calls.indexOf('port 3000');
+    expect(fake.calls.slice(port + 1, port + 4)).toEqual([`remove ${DATABASE_FILE}`, `remove ${DATABASE_FILE}-wal`, `remove ${DATABASE_FILE}-shm`]);
+    expect(fake.calls.indexOf(`start ${LOG_PATH}`)).toBeGreaterThan(port + 3);
     expect(fake.lines).toContain('The raw captures in data/raw stay.');
-    expect(fake.calls.some(call => call.startsWith('remove'))).toBe(false);
+  });
+
+  it('old_postgres_installation_gets_the_import_hint', async () => {
+    const fake = fakeRunner({ files: { '.env': 'DATABASE_URL=postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor\n' } });
+    expect(await runStart(fake.runner, options(), signal())).toBe(0);
+    expect(fake.lines).toContain(POSTGRES_HINT);
+  });
+
+  it('import_hint_shows_at_each_start_until_database_url_is_removed', async () => {
+    const fake = fakeRunner({ files: { '.env': 'DATABASE_URL=postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor\n', [DATABASE_FILE]: '' } });
+    await runStart(fake.runner, options(), signal());
+    expect(fake.lines).toContain(POSTGRES_HINT);
+  });
+  it('new_installation_gets_no_import_hint', async () => {
+    const fake = fakeRunner();
+    await runStart(fake.runner, options(), signal());
+    expect(fake.lines).not.toContain(POSTGRES_HINT);
   });
 
   it('demo_uses_its_database_port_and_folder', async () => {
@@ -326,12 +275,10 @@ describe('runStart', () => {
     expect(await runStart(fake.runner, options({ demo: true }), signal())).toBe(0);
     expect(fake.lines[0]).toBe('GT7 Tutor demo');
     expect(fake.calls).toContain('demo files');
-    expect(fake.calls).toContain('create gt7_demo');
-    expect(fake.calls).toContain('migrate gt7_demo');
     expect(fake.calls).toContain('port 3001');
     expect(fake.calls).toContain(`start ${DEMO_LOG_PATH}`);
     expect(fake.calls).toContain('wait 3001 true');
-    expect(fake.calls.some(call => call.startsWith('drop'))).toBe(false);
+    expect(fake.calls.some(call => call.startsWith('remove /repo/.demo'))).toBe(false);
     expect(fake.envs).toEqual([
       {
         DEMO_MODE: '1',
@@ -340,21 +287,19 @@ describe('runStart', () => {
         HTTP_HOST: '0.0.0.0',
         HTTP_PORT: '3001',
         DATA_DIR: '/repo/.demo',
-        DATABASE_URL: 'postgres://gt7:gt7@127.0.0.1:5432/gt7_demo',
+        DATABASE_FILE: '/repo/.demo/gt7-tutor.sqlite',
         NO_COLOR: '1'
       }
     ]);
     expect(fake.lines).toContain(readyBlock({ port: 3001, lan: ['192.0.2.10'], logPath: DEMO_LOG_PATH, demo: { profileName: 'demo', password: 'demodemo' }, qr: fakeQr }));
   });
 
-  it('demo_reset_drops_the_demo_database_and_folder_without_a_question', async () => {
+  it('demo_reset_removes_the_demo_folder_without_a_question', async () => {
     const fake = fakeRunner();
     expect(await runStart(fake.runner, options({ demo: true, reset: true, port: 3005 }), signal())).toBe(0);
     expect(fake.calls.some(call => call.startsWith('ask'))).toBe(false);
     expect(fake.calls).not.toContain('demo files');
-    const drop = fake.calls.indexOf('drop gt7_demo');
-    expect(drop).toBeGreaterThan(-1);
-    expect(fake.calls[drop + 1]).toBe('remove /repo/.demo');
+    expect(fake.calls).toContain('remove /repo/.demo');
     expect(fake.calls).toContain('port 3005');
   });
 
@@ -363,7 +308,7 @@ describe('runStart', () => {
     expect(await runStart(fake.runner, options({ demo: true }), signal())).toBe(0);
     expect(fake.lines).toContain('The demo files of this folder do not match the demo database. The demo starts from the beginning.');
     const files = fake.calls.indexOf('demo files');
-    expect(fake.calls.slice(files + 1, files + 3)).toEqual(['drop gt7_demo', 'remove /repo/.demo']);
+    expect(fake.calls[files + 1]).toBe('remove /repo/.demo');
   });
 
   it('check_stops_the_server_and_passes', async () => {
@@ -399,7 +344,7 @@ describe('runStart', () => {
     expect(fake.lines).not.toContain('GT7 Tutor could not be prepared. Read the messages above.');
   });
 
-  it('stop_during_the_reset_question_exits_without_docker', async () => {
+  it('stop_during_the_reset_question_changes_nothing', async () => {
     const controller = new AbortController();
     const fake = fakeRunner({ answer: 'yes' });
     const ask = fake.runner.ask;
@@ -425,38 +370,10 @@ describe('runStart', () => {
     expect(fake.lines.at(-1)).toBe('Stopped.');
   });
 
-  it('stop_during_the_migration_exits_without_a_server', async () => {
-    const controller = new AbortController();
-    const fake = fakeRunner();
-    fake.runner.database.migrate = async name => {
-      fake.calls.push(`migrate ${name}`);
-      controller.abort();
-      throw new Error('terminated');
-    };
-    expect(await runStart(fake.runner, options(), controller.signal)).toBe(130);
-    expect(fake.calls.some(call => call.startsWith('start'))).toBe(false);
-    expect(fake.lines.at(-1)).toBe('Stopped.');
-    expect(fake.lines).not.toContain(MIGRATION_MESSAGE);
-  });
-
-  it('stop_during_the_create_skips_the_migration', async () => {
-    const controller = new AbortController();
-    const fake = fakeRunner();
-    fake.runner.database.create = async name => {
-      fake.calls.push(`create ${name}`);
-      controller.abort();
-      return true;
-    };
-    expect(await runStart(fake.runner, options(), controller.signal)).toBe(130);
-    expect(fake.calls.at(-1)).toBe('create gt7_tutor');
-    expect(fake.calls.some(call => call.startsWith('migrate'))).toBe(false);
-    expect(fake.lines.at(-1)).toBe('Stopped.');
-  });
-
   it('port_in_use_with_reset_keeps_the_database', async () => {
     const fake = fakeRunner({ answer: 'yes', portFree: false });
     expect(await runStart(fake.runner, options({ reset: true }), signal())).toBe(1);
-    expect(fake.calls.some(call => call.startsWith('drop'))).toBe(false);
+    expect(fake.calls.some(call => call.startsWith('remove'))).toBe(false);
     expect(fake.lines.at(-1)).toBe(
       'Port 3000 is in use. Stop the other program, or start with ./start.sh --port 3001. HTTP_PORT in .env changes the port for every start.'
     );
@@ -465,7 +382,7 @@ describe('runStart', () => {
   it('port_in_use_with_demo_reset_keeps_the_demo_data', async () => {
     const fake = fakeRunner({ portFree: false, demoFilesPresent: false });
     expect(await runStart(fake.runner, options({ demo: true, reset: true }), signal())).toBe(1);
-    expect(fake.calls.some(call => call.startsWith('drop') || call.startsWith('remove') || call === 'demo files')).toBe(false);
+    expect(fake.calls.some(call => call.startsWith('remove') || call === 'demo files')).toBe(false);
     expect(fake.calls.at(-1)).toBe('port 3001');
   });
 

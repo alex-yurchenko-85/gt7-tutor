@@ -85,7 +85,7 @@ export class CaptureService implements OnModuleInit, BeforeApplicationShutdown {
       const packets = await this.readableRows(row.raw_path);
       await this.db('captures')
         .where({ id: row.id })
-        .update({ ended_at: this.db.fn.now(), complete: false, error_reason: 'interrupted', packets });
+        .update({ ended_at: new Date(), complete: false, error_reason: 'interrupted', packets });
     }
   }
 
@@ -265,7 +265,7 @@ export class CaptureService implements OnModuleInit, BeforeApplicationShutdown {
       const reason = error instanceof Error ? error.message : String(error);
       this.current = null;
       await writer.close();
-      await this.db('captures').where({ id }).update({ ended_at: this.db.fn.now(), complete: false, error_reason: `source-failed: ${reason}` });
+      await this.db('captures').where({ id }).update({ ended_at: new Date(), complete: false, error_reason: `source-failed: ${reason}` });
       throw httpError(409, 'source-failed', { detail: reason });
     }
     return captureInfo(row!, id);
@@ -298,7 +298,7 @@ export class CaptureService implements OnModuleInit, BeforeApplicationShutdown {
     }
     const [row] = await this.db<CaptureRow>('captures')
       .where({ id: active.id })
-      .update({ ended_at: this.db.fn.now(), packets: result.packets, complete: result.complete, error_reason: result.reason })
+      .update({ ended_at: new Date(), packets: result.packets, complete: result.complete, error_reason: result.reason })
       .returning('*');
     if (stopFailure !== null) throw stopFailure;
     return row!;
