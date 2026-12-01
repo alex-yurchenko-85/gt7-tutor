@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DATABASE_FILE_NAME as SERVER_DATABASE_FILE_NAME } from '../../apps/server/src/config/app-config.ts';
-import { configuredDatabaseFile, DATABASE_FILE_NAME, databaseFiles, DEMO_DIR, isPostgresUrl } from './database.ts';
+import { configuredDatabaseFile, DATABASE_FILE_NAME, databaseFiles, DEMO_DIR } from './database.ts';
 
 describe('database helpers', () => {
   it('database_constants_have_the_agreed_values', () => {
@@ -20,12 +20,5 @@ describe('database helpers', () => {
 
   it('database_files_include_the_wal_files', () => {
     expect(databaseFiles('data/gt7-tutor.sqlite')).toEqual(['data/gt7-tutor.sqlite', 'data/gt7-tutor.sqlite-wal', 'data/gt7-tutor.sqlite-shm']);
-  });
-
-  it('postgres_url_is_recognised', () => {
-    expect(isPostgresUrl('postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor')).toBe(true);
-    expect(isPostgresUrl('postgresql://host/db')).toBe(true);
-    expect(isPostgresUrl('')).toBe(false);
-    expect(isPostgresUrl(undefined)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { needsBuild, STAMP_PATH } from './build-stamp.ts';
-import { DATABASE_FILE_NAME, databaseFiles, DEFAULT_PORT, DEMO_DIR, isPostgresUrl } from './database.ts';
+import { DATABASE_FILE_NAME, databaseFiles, DEFAULT_PORT, DEMO_DIR } from './database.ts';
 import { changelogVersion, KEEP_LOGS, lastLines, LOG_DIR, logFileName, logHeader, logsToRemove } from './logs.ts';
 import type { StartOptions } from './options.ts';
 import { readyBlock } from './ready.ts';
@@ -56,9 +56,6 @@ function halt(code: number, ...lines: string[]): never {
 function logLine(logPath: string): string {
   return `Log of this start: ${logPath}`;
 }
-
-export const POSTGRES_HINT =
-  'GT7 Tutor keeps its data in one file now and does not use Docker. The data of the earlier version is still in PostgreSQL. To copy it, start Docker once and run pnpm db:import-postgres. Then remove DATABASE_URL from .env.';
 
 function portMessage(port: number): string {
   return `Port ${port} is in use. Stop the other program, or start with ./start.sh --port ${port + 1}. HTTP_PORT in .env changes the port for every start.`;
@@ -122,8 +119,6 @@ async function startFlow(runner: StartRunner, options: StartOptions, signal: Abo
       reset = true;
     }
     if (reset) runner.remove(dataDir);
-  } else if (isPostgresUrl(envFile.DATABASE_URL)) {
-    runner.print(POSTGRES_HINT);
   }
 
   for (const old of logsToRemove(runner.listDir(LOG_DIR), KEEP_LOGS - 1)) runner.remove(`${LOG_DIR}/${old}`);

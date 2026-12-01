@@ -17,7 +17,6 @@
     "test:coverage": "vitest run --coverage",
     "test:integration:coverage": "pnpm --filter @gt7/server... run build && pnpm --filter @gt7/server run test:integration --coverage",
     "db:reset": "node tools/setup/db-reset.ts",
-    "db:import-postgres": "pnpm --filter @gt7/server... run build && node tools/setup/import-postgres.ts",
     "capture": "node --conditions=source tools/capture.ts",
     "replay": "node --conditions=source tools/replay.ts",
     "race:import": "pnpm --filter @gt7/server... run build && node --conditions=source tools/import-race.ts",
@@ -39,8 +38,6 @@
     "@types/node": "26.6.6",
     "@vitest/coverage-v8": "5.1.1",
     "husky": "9.1.7",
-    "knex": "3.3.0",
-    "pg": "8.23.1",
     "semantic-release": "26.0.1",
     "typescript": "6.0.3",
     "vitest": "5.1.1"

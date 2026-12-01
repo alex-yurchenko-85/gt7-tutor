@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAMP_PATH } from './build-stamp.ts';
-import { POSTGRES_HINT, runStart, type ServerHandle, type StartRunner } from './flow.ts';
+import { runStart, type ServerHandle, type StartRunner } from './flow.ts';
 import type { StartOptions } from './options.ts';
 import { readyBlock } from './ready.ts';
 
@@ -251,23 +251,6 @@ describe('runStart', () => {
     expect(fake.calls.slice(port + 1, port + 4)).toEqual([`remove ${DATABASE_FILE}`, `remove ${DATABASE_FILE}-wal`, `remove ${DATABASE_FILE}-shm`]);
     expect(fake.calls.indexOf(`start ${LOG_PATH}`)).toBeGreaterThan(port + 3);
     expect(fake.lines).toContain('The raw captures in data/raw stay.');
-  });
-
-  it('old_postgres_installation_gets_the_import_hint', async () => {
-    const fake = fakeRunner({ files: { '.env': 'DATABASE_URL=postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor\n' } });
-    expect(await runStart(fake.runner, options(), signal())).toBe(0);
-    expect(fake.lines).toContain(POSTGRES_HINT);
-  });
-
-  it('import_hint_shows_at_each_start_until_database_url_is_removed', async () => {
-    const fake = fakeRunner({ files: { '.env': 'DATABASE_URL=postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor\n', [DATABASE_FILE]: '' } });
-    await runStart(fake.runner, options(), signal());
-    expect(fake.lines).toContain(POSTGRES_HINT);
-  });
-  it('new_installation_gets_no_import_hint', async () => {
-    const fake = fakeRunner();
-    await runStart(fake.runner, options(), signal());
-    expect(fake.lines).not.toContain(POSTGRES_HINT);
   });
 
   it('demo_uses_its_database_port_and_folder', async () => {
