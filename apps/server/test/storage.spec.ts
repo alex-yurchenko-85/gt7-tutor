@@ -1,10 +1,11 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import type { Knex } from 'knex';
 import { ConfigModule } from '@nestjs/config';
 import { KNEX, openDatabase } from '../src/storage/knex.provider.js';
+import { insertRows, MAX_INSERT_ROWS } from '../src/storage/sqlite-client.js';
 import { StorageModule } from '../src/storage/storage.module.js';
 import { connect, createDisposableDatabase, createMigratedDatabase, migrationConfig, type DisposableDatabase } from './support/database.js';
 import { testTempDir } from '../../../tools/testing/temp-root.js';
@@ -206,6 +207,25 @@ describe('sqlite client', () => {
     } finally {
       await other.destroy();
     }
+  });
+
+  it('insert_rows_writes_more_rows_than_one_insert_takes', async () => {
+    const { user } = await seedOwner(db, 'R-1', 'racer');
+    const [capture] = await db('captures').insert({ user_id: user.id, purpose: 'race', raw_path: 'raw/r.ndjson', started_at: new Date() }).returning('id');
+    const [race] = await db('races')
+      .insert({ user_id: user.id, capture_id: capture.id, first_raw_index: 0, last_raw_index: 1, car_id: 1, first_lap: 1, laps_in_race: 1, cars: 1, start_position: 1, finish_position: 1, race_ms: 1, best_lap: 1, best_lap_ms: 1, reference_lap: 1, complete: true, position_steps: '[]', fuel_points: '[]', recurring: '[]', started_at: new Date() })
+      .returning('id');
+    const events = Array.from({ length: MAX_INSERT_ROWS * 2 + 1 }, (_, lap) => ({ race_id: race.id, kind: 'off-track', lap, x: 0, z: 0, duration_ms: 1, first_raw_index: 0, last_raw_index: 0 }));
+    await expect(db('race_events').insert(events)).rejects.toThrow(/too many terms/);
+    await db.transaction(trx => insertRows(trx, 'race_events', events));
+    expect(await db('race_events').where({ race_id: race.id }).count('* as count')).toEqual([{ count: events.length }]);
+    await insertRows(db, 'race_events', []);
+  });
+
+  it('failed_migration_names_the_reset_command_of_its_database', async () => {
+    const file = join(testTempDir('gt7-db-'), 'broken.sqlite');
+    writeFileSync(file, 'not a database');
+    await expect(openDatabase(file, './start.sh --demo --reset')).rejects.toThrow(/cannot be updated: .*\. \.\/start\.sh --demo --reset makes it again/);
   });
 
   it('server_creates_and_migrates_a_new_database_file', async () => {

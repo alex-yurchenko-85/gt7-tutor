@@ -11,7 +11,7 @@ const appConfigSchema = z.object({
   HTTP_HOST: z.string().min(1).default('0.0.0.0'),
   HTTP_PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   DATA_DIR: z.string().min(1).default('./data').transform(path => resolve(path)),
-  DATABASE_FILE: z.string().min(1).optional(),
+  DATABASE_FILE: z.preprocess(value => (value === '' ? undefined : value), z.string().optional()),
   TELEMETRY_SOURCE: z.enum(['udp', 'replay']).default('udp'),
   DEV_REPLAY: z.enum(['0', '1']).default('0').transform(value => value === '1'),
   DEMO_MODE: z.enum(['0', '1']).default('0').transform(value => value === '1'),

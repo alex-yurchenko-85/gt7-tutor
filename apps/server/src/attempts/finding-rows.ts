@@ -1,5 +1,6 @@
 import { COMPARISON_VERSION, type Finding, type FocusAttempt } from '@gt7/core';
 import type { Knex } from 'knex';
+import { insertRows } from '../storage/sqlite-client.js';
 
 export type FindingRow = {
   attempt_id: string;
@@ -41,5 +42,5 @@ export async function saveComparison(trx: Knex.Transaction, attemptId: string, r
   } else {
     await trx('attempt_comparisons').insert({ ...key, ...values });
   }
-  if (findings.length > 0) await trx('attempt_findings').insert(findings.map(finding => findingRow(attemptId, referenceId, finding)));
+  await insertRows(trx, 'attempt_findings', findings.map(finding => findingRow(attemptId, referenceId, finding)));
 }

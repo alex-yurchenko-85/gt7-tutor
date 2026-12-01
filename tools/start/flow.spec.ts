@@ -259,12 +259,11 @@ describe('runStart', () => {
     expect(fake.lines).toContain(POSTGRES_HINT);
   });
 
-  it('import_hint_stops_when_the_database_file_exists', async () => {
+  it('import_hint_shows_at_each_start_until_database_url_is_removed', async () => {
     const fake = fakeRunner({ files: { '.env': 'DATABASE_URL=postgres://gt7:gt7@127.0.0.1:5432/gt7_tutor\n', [DATABASE_FILE]: '' } });
     await runStart(fake.runner, options(), signal());
-    expect(fake.lines).not.toContain(POSTGRES_HINT);
+    expect(fake.lines).toContain(POSTGRES_HINT);
   });
-
   it('new_installation_gets_no_import_hint', async () => {
     const fake = fakeRunner();
     await runStart(fake.runner, options(), signal());

@@ -126,3 +126,10 @@ export function sqliteConfig(filename: string): Knex.Config {
     pool: { min: 1, max: 1 }
   };
 }
+
+// knex writes a multi-row insert for SQLite as one compound SELECT, and SQLite takes at most 500 terms in it.
+export const MAX_INSERT_ROWS = 500;
+
+export async function insertRows(db: Knex | Knex.Transaction, table: string, rows: object[]): Promise<void> {
+  for (let start = 0; start < rows.length; start += MAX_INSERT_ROWS) await db(table).insert(rows.slice(start, start + MAX_INSERT_ROWS));
+}

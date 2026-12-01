@@ -7,3 +7,12 @@ describe('pnpm db:reset', () => {
     expect(dbResetPlan('/srv/gt7.sqlite', '/repo')[0]).toBe('/srv/gt7.sqlite');
   });
 });
+
+describe('db:reset server port', () => {
+  it('server_port_prefers_process_env_then_env_file_then_3000', async () => {
+    const { serverPort } = await import('./db-reset.ts');
+    expect(serverPort({ HTTP_PORT: '4000' }, 'HTTP_PORT=3500\n')).toBe(4000);
+    expect(serverPort({}, 'HTTP_PORT=3500\n')).toBe(3500);
+    expect(serverPort({}, null)).toBe(3000);
+  });
+});

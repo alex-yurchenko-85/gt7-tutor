@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG, trackCandidates, type RaceAnalysis } from '@gt7/core';
 import type { Knex } from 'knex';
 import type { CaptureRow, RaceRow } from '../ownership/owned.js';
 import { KNEX } from '../storage/knex.provider.js';
+import { insertRows } from '../storage/sqlite-client.js';
 
 const TRACK_CANDIDATES_KEPT = 5;
 
@@ -53,7 +54,9 @@ export class RaceStore {
         })
         .returning('id');
       const raceId = race!.id;
-      await trx('race_laps').insert(
+      await insertRows(
+        trx,
+        'race_laps',
         analysis.laps.map(lap => ({
           race_id: raceId,
           number: lap.number,
@@ -103,7 +106,7 @@ export class RaceStore {
           last_raw_index: moment.rawIndex
         }))
       ];
-      if (events.length > 0) await trx('race_events').insert(events);
+      await insertRows(trx, 'race_events', events);
       return raceId;
     });
   }

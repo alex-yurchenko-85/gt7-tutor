@@ -25,12 +25,12 @@ describe('AppConfig', () => {
     expect(() => parseAppConfig({ HTTP_PORT: 'abc' })).toThrow(/HTTP_PORT/);
     expect(() => parseAppConfig({ TELEMETRY_SOURCE: 'tcp' })).toThrow(/TELEMETRY_SOURCE/);
     expect(() => parseAppConfig({ DEV_REPLAY: 'yes' })).toThrow(/DEV_REPLAY/);
-    expect(() => parseAppConfig({ DATABASE_FILE: '' })).toThrow(/DATABASE_FILE/);
   });
 
   it('database_file_follows_the_data_folder_unless_it_is_set', () => {
     expect(parseAppConfig({ DATA_DIR: '/srv/gt7' }).DATABASE_FILE).toBe('/srv/gt7/gt7-tutor.sqlite');
     expect(parseAppConfig({ DATA_DIR: '/srv/gt7', DATABASE_FILE: 'other/db.sqlite' }).DATABASE_FILE).toBe(resolve('other/db.sqlite'));
+    expect(parseAppConfig({ DATA_DIR: '/srv/gt7', DATABASE_FILE: '' }).DATABASE_FILE).toBe('/srv/gt7/gt7-tutor.sqlite');
   });
 
   it('dev_replay_and_loopback_are_configurable', () => {

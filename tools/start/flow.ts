@@ -123,7 +123,7 @@ async function startFlow(runner: StartRunner, options: StartOptions, signal: Abo
       reset = true;
     }
     if (reset) runner.remove(dataDir);
-  } else if (!runner.exists(runner.databaseFile) && postgresDatabaseUrl(envText) !== null) {
+  } else if (postgresDatabaseUrl(envText) !== null) {
     runner.print(POSTGRES_HINT);
   }
 
