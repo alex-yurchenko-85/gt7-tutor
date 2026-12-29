@@ -312,8 +312,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/sofia-sans-condensed':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@gt7/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -596,8 +596,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/sofia-sans-condensed@5.3.1':
-    resolution: {integrity: sha512-RES5SO4NsyBnTFZXfVPY8UlOEsKF03xVO2nJbfTcNgS4I5XFxFDS7jjK1+B9R04bUg6YP5GJDB4e8J4bloWUUQ==}
+  '@fontsource/sofia-sans-condensed@6.0.0':
+    resolution: {integrity: sha512-fbYOEwC6aYAmahxv/umw/vK8XrmLAbEQ1AaWu4zFjdATptuKjYLD0092PdzPZy9SuMkeVIIjwvCUgzncHczLjw==}
 
   '@fontsource/sofia-sans@5.3.1':
     resolution: {integrity: sha512-+AesNV5ZJZeBump3jSUf6wm7yqvnRBRM9w8pZde2lKQ7wZYr3GTyfyHsmowwVEdXTJztjje6e0xhRqiBjemmGQ==}
@@ -3852,7 +3852,7 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 1.8.0
 
-  '@fontsource/sofia-sans-condensed@5.3.1': {}
+  '@fontsource/sofia-sans-condensed@6.0.0': {}
 
   '@fontsource/sofia-sans@5.3.1': {}
 
