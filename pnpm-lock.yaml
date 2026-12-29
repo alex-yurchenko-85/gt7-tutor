@@ -309,8 +309,8 @@ importers:
   apps/web:
     dependencies:
       '@fontsource/sofia-sans':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/sofia-sans-condensed':
         specifier: 5.3.1
         version: 5.3.1
@@ -599,8 +599,8 @@ packages:
   '@fontsource/sofia-sans-condensed@5.3.1':
     resolution: {integrity: sha512-RES5SO4NsyBnTFZXfVPY8UlOEsKF03xVO2nJbfTcNgS4I5XFxFDS7jjK1+B9R04bUg6YP5GJDB4e8J4bloWUUQ==}
 
-  '@fontsource/sofia-sans@5.3.1':
-    resolution: {integrity: sha512-+AesNV5ZJZeBump3jSUf6wm7yqvnRBRM9w8pZde2lKQ7wZYr3GTyfyHsmowwVEdXTJztjje6e0xhRqiBjemmGQ==}
+  '@fontsource/sofia-sans@6.0.0':
+    resolution: {integrity: sha512-0CHXBXYoqKrxVhtdB7gZeQpEKUVr68hUQ9AVHJUw3eaAa1m65zPj2IvqFEDxb25ea/QB0BnHWigvx6UHc6v1nw==}
 
   '@inquirer/ansi@2.1.0':
     resolution: {integrity: sha512-63GU5AD9KhNbWM0jlhHoMJTEFck2upFOPxHlnCKf3xYTV3rjTUUQfodihmTnfYQzMLS29oy8lK/gA1eJgu4bhA==}
@@ -3854,7 +3854,7 @@ snapshots:
 
   '@fontsource/sofia-sans-condensed@5.3.1': {}
 
-  '@fontsource/sofia-sans@5.3.1': {}
+  '@fontsource/sofia-sans@6.0.0': {}
 
   '@inquirer/ansi@2.1.0': {}
 
